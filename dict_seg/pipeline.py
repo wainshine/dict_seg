@@ -7,24 +7,22 @@ import time
 import threading
 import subprocess
 import tempfile
+import multiprocessing as mp
 from datetime import date
-from multiprocessing import Pool, set_start_method
 
 import tqdm
 
 from .config import (
     DEFAULT_MEM_MB, WORKERS, MIN_FREQ, CHUNK_LINES, CHUNKS_PER_BATCH,
     SINGLE_LINE_CHAR_CHUNK, BYTE_BUF, TEXT_EXTENSIONS, OUTPUT_FILE_SUFFIX,
-    OUTPUT_FILE_SUFFIX_POS, MAX_CHUNK_CHARS,
+    OUTPUT_FILE_SUFFIX_POS, MAX_CHUNK_CHARS, WORKER_TIMEOUT_S,
 )
 from .segment import cut_and_count, cut_and_count_pos
-from .segment import count_presegmented, count_presegmented_text
-from .segment import count_presegmented_pos, count_presegmented_text_pos
+from .segment import count_presegmented, count_presegmented_pos
 
 _SORT_BIN = "gsort" if shutil.which("gsort") else "sort"
 _SORT_IS_GNU = _SORT_BIN == "gsort"
 _CHINESE_RE = re.compile(r"[\u4E00-\u9FFF]")
-_WORKER_TIMEOUT = 600
 
 _running_sorts: list[subprocess.Popen] = []
 
@@ -104,6 +102,10 @@ def _kill_running_sorts():
 
 def _monitor_sort_progress(p: subprocess.Popen, output_path: str,
                            input_path: str, label: str = "Sorting") -> None:
+    if not sys.stderr.isatty():
+        while p.poll() is None:
+            time.sleep(3)
+        return
     in_size = os.path.getsize(input_path)
     t0 = time.time()
     while p.poll() is None:
@@ -117,49 +119,49 @@ def _monitor_sort_progress(p: subprocess.Popen, output_path: str,
     print(f"\r    {label}... 100% ({elapsed:.0f}s)", flush=True)
 
 
-def _filter_and_sort_final(merged_path: str, output_path: str,
-                           temp_dir: str, min_freq: int, use_pos: bool,
-                           mem_mb: int, workers: int) -> None:
-    print(f"  Filtering Chinese-only, min_freq >= {min_freq}...")
-    filtered_path = os.path.join(temp_dir, "filtered.txt")
-    with open(merged_path, "r", encoding="utf-8") as fin, \
-         open(filtered_path, "w", encoding="utf-8") as fout:
-        for line in fin:
-            parts = line.rstrip("\n\r").split("\t")
-            w = parts[0]
-            freq_s = parts[-1]
-            try:
-                if int(freq_s) < min_freq:
-                    continue
-            except ValueError:
-                continue
-            if not _has_chinese(w):
-                continue
-            fout.write(line)
-
+def _sort_by_freq_final(input_path: str, output_path: str, use_pos: bool,
+                        mem_mb: int, workers: int) -> None:
     print("  Sorting by frequency descending...")
     sort_key = "-k2,2" if not use_pos else "-k3,3"
     subprocess.run(
         _make_sort_cmd(mem_mb, workers,
                        "-t", "\t", sort_key, "-nr",
-                       "-o", output_path, filtered_path),
+                       "-o", output_path, input_path),
         check=True,
         env={**os.environ, "LC_ALL": "C"},
     )
 
 
-def _segment_worker(args: tuple[list[str], str, bool, bool, str | None, bool]) -> None:
-    lines, tmp_path, use_pos, strip_html, user_dict, pre_seg = args
+def _init_worker(user_dict: str | None) -> None:
     if user_dict:
         import jieba
         jieba.load_userdict(user_dict)
-    if pre_seg:
-        counter = count_presegmented_pos(lines) if use_pos else count_presegmented(lines)
-    elif not use_pos:
-        counter = cut_and_count(lines, strip_html=strip_html)
-    else:
-        counter = cut_and_count_pos(lines, strip_html=strip_html)
-    _write_counter_to_file(counter, tmp_path, use_pos)
+
+
+def _write_batch_input(lines: list[str], path: str) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        f.writelines(line if line.endswith("\n") else line + "\n"
+                     for line in lines)
+
+
+def _segment_worker(args: tuple[str, str, bool, bool, bool]) -> None:
+    in_path, tmp_path, use_pos, strip_html, pre_seg = args
+    try:
+        with open(in_path, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+        if pre_seg:
+            counter = (count_presegmented_pos(lines) if use_pos
+                       else count_presegmented(lines))
+        elif not use_pos:
+            counter = cut_and_count(lines, strip_html=strip_html)
+        else:
+            counter = cut_and_count_pos(lines, strip_html=strip_html)
+        _write_counter_to_file(counter, tmp_path, use_pos)
+    finally:
+        try:
+            os.remove(in_path)
+        except OSError:
+            pass
 
 
 # ── File collection ──────────────────────────────────────────────
@@ -229,10 +231,7 @@ def _detect_file_encoding(filepath: str) -> str:
 
     try:
         import charset_normalizer
-        result = charset_normalizer.from_path(
-            filepath,
-            preemptive_behaviour=False,
-        )
+        result = charset_normalizer.from_bytes(sample)
         best = result.best()
         if best and best.encoding:
             return best.encoding
@@ -320,16 +319,41 @@ def _has_chinese(word: str) -> bool:
     return _CHINESE_RE.search(word) is not None
 
 
+def _warn_if_low_disk(path: str, needed_bytes: int) -> None:
+    try:
+        free = shutil.disk_usage(path).free
+    except OSError:
+        return
+    if free < needed_bytes:
+        print(f"  WARNING: low disk space on {path}: "
+              f"{free / 1e9:.1f} GB free, "
+              f"~{needed_bytes / 1e9:.1f} GB may be needed")
+
+
 # ── Merge sorted word-count files ────────────────────────────────
 
 def _merge_sorted_word_counts(input_path: str, output_path: str,
-                              use_pos: bool = True) -> int:
+                              use_pos: bool = True,
+                              min_freq: int = 1) -> int:
     count = 0
     with open(input_path, "r", encoding="utf-8") as fin, \
          open(output_path, "w", encoding="utf-8") as fout:
         prev_word = None
         total_freq = 0
         pos_counts: dict[str, int] = {}
+
+        def flush() -> None:
+            nonlocal count
+            if total_freq < min_freq or not _has_chinese(prev_word):
+                return
+            if not use_pos:
+                fout.write(f"{prev_word}\t{total_freq}\n")
+            else:
+                best_pos = (max(pos_counts, key=pos_counts.get)
+                            if pos_counts else "?")
+                fout.write(f"{prev_word}\t{best_pos}\t{total_freq}\n")
+            count += 1
+
         for line in fin:
             line = line.rstrip("\n\r")
             if not line:
@@ -339,38 +363,36 @@ def _merge_sorted_word_counts(input_path: str, output_path: str,
             if not use_pos:
                 if len(parts) < 2:
                     continue
-                freq = int(parts[1])
+                try:
+                    freq = int(parts[1])
+                except ValueError:
+                    continue
                 if word == prev_word:
                     total_freq += freq
                 else:
                     if prev_word is not None:
-                        fout.write(f"{prev_word}\t{total_freq}\n")
-                        count += 1
+                        flush()
                     prev_word = word
                     total_freq = freq
             else:
                 if len(parts) < 3:
                     continue
+                try:
+                    cnt = int(parts[2])
+                except ValueError:
+                    continue
                 pos = parts[1]
-                cnt = int(parts[2])
                 if word == prev_word:
                     total_freq += cnt
                     pos_counts[pos] = pos_counts.get(pos, 0) + cnt
                 else:
                     if prev_word is not None:
-                        best_pos = max(pos_counts, key=pos_counts.get) if pos_counts else "?"
-                        fout.write(f"{prev_word}\t{best_pos}\t{total_freq}\n")
-                        count += 1
+                        flush()
                     prev_word = word
                     total_freq = cnt
                     pos_counts = {pos: cnt}
         if prev_word is not None:
-            if not use_pos:
-                fout.write(f"{prev_word}\t{total_freq}\n")
-            else:
-                best_pos = max(pos_counts, key=pos_counts.get) if pos_counts else "?"
-                fout.write(f"{prev_word}\t{best_pos}\t{total_freq}\n")
-            count += 1
+            flush()
     return count
 
 
@@ -387,13 +409,15 @@ def run_pipeline(
     user_dict: str | None = None,
     pre_seg: bool = False,
     force: bool = False,
+    temp_dir: str | None = None,
+    worker_timeout: int = WORKER_TIMEOUT_S,
 ) -> str:
-    # Use spawn on macOS (fork can deadlock with jieba.posseg)
-    if sys.platform == "darwin":
-        set_start_method("spawn", force=True)
-    if user_dict:
-        import jieba
-        jieba.load_userdict(user_dict)
+    if user_dict and not os.path.isfile(user_dict):
+        raise FileNotFoundError(f"User dict not found: {user_dict}")
+    if pre_seg and strip_html:
+        print("  WARNING: --strip-html has no effect in --pre-seg mode, "
+              "ignoring.")
+        strip_html = False
     txt_files = _collect_files(input_path)
     # Exclude existing wordfreq output so it doesn't feed back in
     txt_files = [f for f in txt_files
@@ -409,10 +433,14 @@ def run_pipeline(
         print(f"  Output exists: {output_path}. Use --force to overwrite.")
         return output_path
 
-    temp_dir = tempfile.mkdtemp(prefix="dict_seg_")
-    chunk_tmp_dir = os.path.join(temp_dir, "chunks")
+    if temp_dir:
+        os.makedirs(temp_dir, exist_ok=True)
+    _warn_if_low_disk(temp_dir or tempfile.gettempdir(), total_size * 2)
+
+    tmpdir = tempfile.mkdtemp(prefix="dict_seg_", dir=temp_dir)
+    chunk_tmp_dir = os.path.join(tmpdir, "chunks")
     os.makedirs(chunk_tmp_dir, exist_ok=True)
-    merged_path = os.path.join(temp_dir, "merged.txt")
+    merged_path = os.path.join(tmpdir, "merged.txt")
 
     try:
         # ── Stage 1: Segment and count ───────────────────────────
@@ -420,7 +448,7 @@ def run_pipeline(
         normal_files = [f for f in txt_files if f not in huge_files]
 
         if huge_files:
-            split_dir = os.path.join(temp_dir, "split")
+            split_dir = os.path.join(tmpdir, "split")
             os.makedirs(split_dir, exist_ok=True)
             for hf in huge_files:
                 print(f"  Splitting: {os.path.basename(hf)} "
@@ -460,15 +488,19 @@ def run_pipeline(
             if failed_files:
                 normal_files = [f for f in normal_files if f not in failed_files]
 
-            max_pending = workers * 4
+            max_pending = max(2, workers * 2)
 
-            with Pool(processes=workers) as pool:
+            ctx = (mp.get_context("spawn") if sys.platform == "darwin"
+                   else mp.get_context())
+            with ctx.Pool(processes=workers, initializer=_init_worker,
+                          initargs=(user_dict,)) as pool:
                 pbar = tqdm.tqdm(total=total_chunks, desc="  Segmenting",
                                 unit="chunk")
                 futures: collections.deque = collections.deque()
                 chunks_per_task: collections.deque = collections.deque()
                 batch_lines: list[str] = []
                 batch_chunks: int = 0
+                dispatched_chunks: int = 0
 
                 for fp in normal_files:
                     enc = file_encodings[fp]
@@ -483,39 +515,49 @@ def run_pipeline(
                         batch_chunks += 1
 
                         if batch_chunks >= CHUNKS_PER_BATCH:
+                            in_path = os.path.join(
+                                chunk_tmp_dir, f"in_{batch_id:06d}.txt")
+                            _write_batch_input(batch_lines, in_path)
                             tmp_path = os.path.join(
                                 chunk_tmp_dir, f"chunk_{batch_id:06d}.txt")
                             tmp_paths.append(tmp_path)
                             batch_id += 1
 
                             if len(futures) >= max_pending:
-                                futures.popleft().get(timeout=_WORKER_TIMEOUT)
+                                futures.popleft().get(timeout=worker_timeout)
                                 pbar.update(chunks_per_task.popleft())
 
                             futures.append(pool.apply_async(
                                 _segment_worker,
-                                ((batch_lines, tmp_path, use_pos,
-                                  strip_html, user_dict, pre_seg),),
+                                ((in_path, tmp_path, use_pos,
+                                  strip_html, pre_seg),),
                             ))
                             chunks_per_task.append(batch_chunks)
+                            dispatched_chunks += batch_chunks
+                            if dispatched_chunks > pbar.total:
+                                pbar.total = dispatched_chunks
+                                pbar.refresh()
                             batch_lines = []
                             batch_chunks = 0
 
                 if batch_lines:
+                    in_path = os.path.join(
+                        chunk_tmp_dir, f"in_{batch_id:06d}.txt")
+                    _write_batch_input(batch_lines, in_path)
                     tmp_path = os.path.join(
                         chunk_tmp_dir, f"chunk_{batch_id:06d}.txt")
                     tmp_paths.append(tmp_path)
                     batch_id += 1
                     futures.append(pool.apply_async(
                         _segment_worker,
-                        ((batch_lines, tmp_path, use_pos, strip_html,
-                          user_dict, pre_seg),),
+                        ((in_path, tmp_path, use_pos, strip_html,
+                          pre_seg),),
                     ))
                     chunks_per_task.append(batch_chunks)
 
                 for fut, n in zip(futures, chunks_per_task):
                     try:
-                        fut.get(timeout=_WORKER_TIMEOUT)
+                        fut.get(timeout=worker_timeout)
                     except Exception:
                         pool.terminate()
                         raise
@@ -525,14 +567,10 @@ def run_pipeline(
         # ── Stage 2: Concat + sort + merge ───────────────────────
         if not tmp_paths:
             print("  No content to process.")
-            with open(output_path, "w", encoding="utf-8") as f:
-                if not use_pos:
-                    f.write("word\tfreq\n")
-                else:
-                    f.write("word\tpos\tfreq\n")
+            open(output_path, "w", encoding="utf-8").close()
             return output_path
 
-        merged_unsorted = os.path.join(temp_dir, "merged_unsorted.txt")
+        merged_unsorted = os.path.join(tmpdir, "merged_unsorted.txt")
         print(f"  Concatenating {len(tmp_paths)} chunk files...")
         _concat_temp_files(tmp_paths, merged_unsorted)
 
@@ -566,21 +604,22 @@ def run_pipeline(
         except OSError:
             pass
 
-        print("  Merging same-word counts...")
-        merged_unsorted2 = os.path.join(temp_dir, "merged_unsorted2.txt")
+        print(f"  Merging same-word counts "
+              f"(Chinese-only, min_freq >= {min_freq})...")
+        merged_unsorted2 = os.path.join(tmpdir, "merged_unsorted2.txt")
         word_count = _merge_sorted_word_counts(merged_path, merged_unsorted2,
-                                               use_pos)
+                                               use_pos, min_freq)
         print(f"  Unique words after merge: {word_count}")
 
-        _filter_and_sort_final(merged_unsorted2, output_path, temp_dir,
-                               min_freq, use_pos, mem_mb, workers)
+        _sort_by_freq_final(merged_unsorted2, output_path, use_pos,
+                            mem_mb, workers)
 
         print(f"Done: {output_path}")
         return output_path
 
     finally:
         _kill_running_sorts()
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 # ── Wordfreq merge ───────────────────────────────────────────────
@@ -593,20 +632,20 @@ def merge_wordfreq_files(
     min_freq: int = MIN_FREQ,
     use_pos: bool = False,
     force: bool = False,
+    temp_dir: str | None = None,
 ) -> str:
     """Merge multiple _wordfreq.txt files from a directory into one.
 
-    input_path can be a directory containing _wordfreq.txt files,
-    or multiple file paths will be auto-collected via _collect_files.
+    Collects all files containing 'wordfreq' in the name (excluding
+    'merged*') from input_path, then concatenates, sorts, merges
+    same-word counts, filters, and outputs one combined frequency file.
     """
     txt_files = _collect_files(input_path)
     txt_files = [f for f in txt_files
                  if "wordfreq" in os.path.basename(f)
                  and "merged" not in os.path.basename(f)]
-    if len(txt_files) < 2:
-        print(f"  Need >= 2 wordfreq files, found {len(txt_files)}")
-        if txt_files and output_path:
-            shutil.copy(txt_files[0], output_path)
+    if not txt_files:
+        print("  No wordfreq files found.")
         return output_path or ""
 
     total_size = sum(os.path.getsize(fp) for fp in txt_files)
@@ -622,11 +661,15 @@ def merge_wordfreq_files(
         print(f"  Output exists: {output_path}. Use --force to overwrite.")
         return output_path
 
-    temp_dir = tempfile.mkdtemp(prefix="dict_seg_merge_")
-    merged_path = os.path.join(temp_dir, "merged.txt")
+    if temp_dir:
+        os.makedirs(temp_dir, exist_ok=True)
+    _warn_if_low_disk(temp_dir or tempfile.gettempdir(), total_size * 2)
+
+    tmpdir = tempfile.mkdtemp(prefix="dict_seg_merge_", dir=temp_dir)
+    merged_path = os.path.join(tmpdir, "merged.txt")
 
     try:
-        merged_unsorted = os.path.join(temp_dir, "merged_unsorted.txt")
+        merged_unsorted = os.path.join(tmpdir, "merged_unsorted.txt")
         print(f"  Concatenating {len(txt_files)} wordfreq files...")
         with open(merged_unsorted, "wb") as out:
             for tp in txt_files:
@@ -657,18 +700,19 @@ def merge_wordfreq_files(
         except OSError:
             pass
 
-        print("  Merging same-word counts...")
-        merged_unsorted2 = os.path.join(temp_dir, "merged_unsorted2.txt")
+        print(f"  Merging same-word counts "
+              f"(Chinese-only, min_freq >= {min_freq})...")
+        merged_unsorted2 = os.path.join(tmpdir, "merged_unsorted2.txt")
         word_count = _merge_sorted_word_counts(merged_path, merged_unsorted2,
-                                               use_pos)
+                                               use_pos, min_freq)
         print(f"  Unique words after merge: {word_count}")
 
-        _filter_and_sort_final(merged_unsorted2, output_path, temp_dir,
-                               min_freq, use_pos, mem_mb, workers)
+        _sort_by_freq_final(merged_unsorted2, output_path, use_pos,
+                            mem_mb, workers)
 
         print(f"Done: {output_path}")
         return output_path
 
     finally:
         _kill_running_sorts()
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        shutil.rmtree(tmpdir, ignore_errors=True)

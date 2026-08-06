@@ -49,6 +49,9 @@ MAX_CHUNK_CHARS = 2_000_000
 # Number of raw chunks grouped into one worker batch (~50K lines per batch)
 CHUNKS_PER_BATCH = 10
 
+# Per-batch worker timeout in seconds
+WORKER_TIMEOUT_S = 600
+
 # Max characters per sub-chunk for single-line file processing
 SINGLE_LINE_CHAR_CHUNK = 200_000
 

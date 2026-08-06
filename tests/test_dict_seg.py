@@ -25,9 +25,11 @@ from dict_seg.pipeline import (
     _has_chinese,
     _write_counter_to_file,
     _make_sort_cmd,
-    _filter_and_sort_final,
+    _sort_by_freq_final,
     _read_chunks_by_lines,
     _split_file_to_dir,
+    _segment_worker,
+    _write_batch_input,
 )
 from dict_seg.__main__ import main, merge
 
@@ -297,6 +299,49 @@ class TestMergeSortedWordCounts:
         result = out.read_text(encoding="utf-8")
         assert "badline" not in result
 
+    def test_non_integer_freq_skipped(self, tmp_path):
+        inp = tmp_path / "input.txt"
+        out = tmp_path / "output.txt"
+        inp.write_text("品牌\tabc\n颜色\t2\n", encoding="utf-8")
+        count = _merge_sorted_word_counts(str(inp), str(out), use_pos=False)
+        assert count == 1
+        result = out.read_text(encoding="utf-8")
+        assert "品牌" not in result
+        assert "颜色" in result
+
+    def test_non_integer_freq_skipped_pos(self, tmp_path):
+        inp = tmp_path / "input.txt"
+        out = tmp_path / "output.txt"
+        inp.write_text("品牌\tn\txyz\n颜色\tn\t2\n", encoding="utf-8")
+        count = _merge_sorted_word_counts(str(inp), str(out), use_pos=True)
+        assert count == 1
+        result = out.read_text(encoding="utf-8")
+        assert "品牌" not in result
+        assert "颜色\tn\t2" in result
+
+    def test_min_freq_filter(self, tmp_path):
+        inp = tmp_path / "input.txt"
+        out = tmp_path / "output.txt"
+        inp.write_text("品牌\t5\n颜色\t2\n材质\t1\n", encoding="utf-8")
+        count = _merge_sorted_word_counts(str(inp), str(out), use_pos=False,
+                                          min_freq=3)
+        assert count == 1
+        result = out.read_text(encoding="utf-8")
+        assert "品牌" in result
+        assert "颜色" not in result
+        assert "材质" not in result
+
+    def test_non_chinese_filtered(self, tmp_path):
+        inp = tmp_path / "input.txt"
+        out = tmp_path / "output.txt"
+        inp.write_text("hello\t10\n品牌\t2\n", encoding="utf-8")
+        count = _merge_sorted_word_counts(str(inp), str(out), use_pos=False,
+                                          min_freq=1)
+        assert count == 1
+        result = out.read_text(encoding="utf-8")
+        assert "hello" not in result
+        assert "品牌" in result
+
 
 class TestWriteCounterToFile:
     def test_no_pos(self, tmp_path):
@@ -431,6 +476,49 @@ class TestEndToEnd:
         result = open(out, encoding="utf-8").read()
         assert "existing" not in result
 
+    def test_custom_temp_dir(self, tmp_path):
+        from dict_seg.pipeline import run_pipeline
+
+        f = tmp_path / "corpus.txt"
+        f.write_text("测试文本\n" * 10, encoding="utf-8")
+        tdir = tmp_path / "mytemp"
+        out = tmp_path / "out.txt"
+        result = run_pipeline(str(f), output_path=str(out), workers=1,
+                              min_freq=1, force=True, temp_dir=str(tdir))
+        assert result == str(out)
+        assert out.exists()
+        # temp working dir cleaned up afterwards
+        assert list(tdir.iterdir()) == []
+
+    def test_missing_user_dict_raises(self, tmp_path):
+        from dict_seg.pipeline import run_pipeline
+
+        f = tmp_path / "corpus.txt"
+        f.write_text("测试文本\n", encoding="utf-8")
+        with pytest.raises(FileNotFoundError):
+            run_pipeline(str(f), user_dict=str(tmp_path / "nope.dict"))
+
+    def test_pre_seg_strip_html_warns(self, tmp_path, capsys):
+        from dict_seg.pipeline import run_pipeline
+
+        f = tmp_path / "tokens.txt"
+        f.write_text("品牌\t颜色\n" * 5, encoding="utf-8")
+        out = tmp_path / "out.txt"
+        run_pipeline(str(f), output_path=str(out), pre_seg=True,
+                     strip_html=True, workers=1, min_freq=1, force=True)
+        assert "WARNING" in capsys.readouterr().out
+        assert "品牌" in out.read_text(encoding="utf-8")
+
+    def test_empty_corpus_no_header(self, tmp_path):
+        from dict_seg.pipeline import run_pipeline
+
+        d = tmp_path / "empty_dir"
+        d.mkdir()
+        out = tmp_path / "out.txt"
+        run_pipeline(str(d), output_path=str(out), workers=1, force=True)
+        # empty output: no header line, consistent with normal output format
+        assert out.read_text(encoding="utf-8") == ""
+
 
 class TestMergeWordfreq:
     def test_merge_non_pos(self, tmp_path):
@@ -516,6 +604,31 @@ class TestMergeWordfreq:
         assert "品牌" in content
         assert "existing" not in content
 
+    def test_merge_single_file_full_pipeline(self, tmp_path):
+        from dict_seg.pipeline import merge_wordfreq_files
+
+        d = tmp_path / "freqs"
+        d.mkdir()
+        (d / "a_wordfreq.txt").write_text(
+            "品牌\t5\nhello\t100\n颜色\t1\n", encoding="utf-8")
+        out = d / "merged_out.txt"
+
+        merge_wordfreq_files(str(d), output_path=str(out), min_freq=2,
+                             force=True)
+        content = out.read_text(encoding="utf-8")
+        # single file also goes through filter: non-Chinese + min_freq applied
+        assert "品牌\t5" in content
+        assert "hello" not in content
+        assert "颜色" not in content
+
+    def test_merge_no_files(self, tmp_path):
+        from dict_seg.pipeline import merge_wordfreq_files
+
+        d = tmp_path / "freqs"
+        d.mkdir()
+        (d / "a.txt").write_text("品牌\t5\n", encoding="utf-8")
+        assert merge_wordfreq_files(str(d)) == ""
+
 
 class TestStripHtmlPosIntegration:
     def test_strip_html_pos(self, tmp_path):
@@ -532,39 +645,53 @@ class TestStripHtmlPosIntegration:
         assert "script" not in content
 
 
-class TestFilterAndSortFinal:
-    def test_malformed_freq_tolerated(self, tmp_path):
+class TestSortByFreqFinal:
+    def test_freq_descending(self, tmp_path):
         inp = tmp_path / "input.txt"
         out = tmp_path / "output.txt"
-        inp.write_text("品牌\t5\nbadfreq_line\n颜色\t3\n材质\tabc\n", encoding="utf-8")
-        _filter_and_sort_final(str(inp), str(out), str(tmp_path),
-                               min_freq=1, use_pos=False, mem_mb=64, workers=1)
-        result = out.read_text(encoding="utf-8")
-        assert "品牌" in result
-        assert "颜色" in result
-        assert "badfreq" not in result
-        assert "abc" not in result
-
-    def test_min_freq_filter_applied(self, tmp_path):
-        inp = tmp_path / "input.txt"
-        out = tmp_path / "output.txt"
-        inp.write_text("品牌\t5\n颜色\t2\n材质\t1\n", encoding="utf-8")
-        _filter_and_sort_final(str(inp), str(out), str(tmp_path),
-                               min_freq=3, use_pos=False, mem_mb=64, workers=1)
-        result = out.read_text(encoding="utf-8")
-        assert "品牌" in result
-        assert "颜色" not in result
-        assert "材质" not in result
+        inp.write_text("品牌\t3\n颜色\t10\n材质\t5\n", encoding="utf-8")
+        _sort_by_freq_final(str(inp), str(out), use_pos=False,
+                            mem_mb=64, workers=1)
+        lines = out.read_text(encoding="utf-8").strip().split("\n")
+        freqs = [int(l.split("\t")[1]) for l in lines]
+        assert freqs == sorted(freqs, reverse=True)
+        assert lines[0].startswith("颜色")
 
     def test_pos_format(self, tmp_path):
         inp = tmp_path / "input.txt"
         out = tmp_path / "output.txt"
         inp.write_text("品牌\tn\t5\n颜色\tn\t3\n", encoding="utf-8")
-        _filter_and_sort_final(str(inp), str(out), str(tmp_path),
-                               min_freq=1, use_pos=True, mem_mb=64, workers=1)
+        _sort_by_freq_final(str(inp), str(out), use_pos=True,
+                            mem_mb=64, workers=1)
         lines = out.read_text(encoding="utf-8").strip().split("\n")
         cols = lines[0].split("\t")
         assert len(cols) == 3
+
+
+class TestSegmentWorker:
+    def test_worker_reads_input_file(self, tmp_path):
+        in_path = tmp_path / "in_000000.txt"
+        out_path = tmp_path / "chunk_000000.txt"
+        _write_batch_input(["品牌 颜色 材质\n", "品牌 颜色\n"], str(in_path))
+        _segment_worker((str(in_path), str(out_path), False, False, False))
+        assert out_path.exists()
+        assert not in_path.exists()  # worker cleans up input
+        content = out_path.read_text(encoding="utf-8")
+        assert "品牌\t2" in content
+        assert "颜色\t2" in content
+
+    def test_worker_pre_seg_mode(self, tmp_path):
+        in_path = tmp_path / "in_000001.txt"
+        out_path = tmp_path / "chunk_000001.txt"
+        _write_batch_input(["品牌\t颜色\n"], str(in_path))
+        _segment_worker((str(in_path), str(out_path), False, False, True))
+        content = out_path.read_text(encoding="utf-8")
+        assert "品牌\t1" in content
+
+    def test_write_batch_input_adds_newline(self, tmp_path):
+        p = tmp_path / "batch.txt"
+        _write_batch_input(["no_newline", "with\n"], str(p))
+        assert p.read_text(encoding="utf-8") == "no_newline\nwith\n"
 
 
 class TestIsSingleLineFileCap:
@@ -648,13 +775,13 @@ class TestCLI:
         runner = CliRunner()
         result = runner.invoke(main, ["--version"])
         assert result.exit_code == 0
-        assert "1.3.0" in result.output
+        assert "1.4.0" in result.output
 
     def test_merge_version(self):
         runner = CliRunner()
         result = runner.invoke(merge, ["--version"])
         assert result.exit_code == 0
-        assert "1.3.0" in result.output
+        assert "1.4.0" in result.output
 
     def test_user_dict(self, tmp_path):
         corpus = tmp_path / "corpus.txt"

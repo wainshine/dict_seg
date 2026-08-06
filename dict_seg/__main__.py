@@ -1,6 +1,6 @@
 import click
 
-from .config import DEFAULT_MEM_MB, WORKERS, MIN_FREQ
+from .config import DEFAULT_MEM_MB, WORKERS, MIN_FREQ, WORKER_TIMEOUT_S
 from .pipeline import run_pipeline, merge_wordfreq_files
 
 
@@ -24,7 +24,12 @@ from .pipeline import run_pipeline, merge_wordfreq_files
               help="Overwrite output file if it already exists.")
 @click.option("--pre-seg", is_flag=True, default=False,
               help="Input is already pre-segmented (tab-separated tokens).")
-@click.version_option(version="1.3.0", prog_name="dict-seg")
+@click.option("--temp-dir", default=None,
+              help="Directory for temporary intermediate files "
+                   "(default: system temp).")
+@click.option("--worker-timeout", default=WORKER_TIMEOUT_S,
+              help="Per-batch worker timeout in seconds.")
+@click.version_option(version="1.4.0", prog_name="dict-seg")
 def main(
     input_path: str,
     output: str | None,
@@ -35,6 +40,8 @@ def main(
     strip_html: bool,
     user_dict: str | None,
     pre_seg: bool,
+    temp_dir: str | None,
+    worker_timeout: int,
     force: bool,
 ) -> None:
     """Batch Chinese word segmentation with jieba and word frequency counting.
@@ -58,6 +65,8 @@ def main(
         user_dict=user_dict,
         pre_seg=pre_seg,
         force=force,
+        temp_dir=temp_dir,
+        worker_timeout=worker_timeout,
     )
 
 
@@ -75,7 +84,10 @@ def main(
               help="Input files have POS column (word\\tpos\\tfreq).")
 @click.option("--force", is_flag=True, default=False,
               help="Overwrite output file if it already exists.")
-@click.version_option(version="1.3.0", prog_name="dict-seg-merge")
+@click.option("--temp-dir", default=None,
+              help="Directory for temporary intermediate files "
+                   "(default: system temp).")
+@click.version_option(version="1.4.0", prog_name="dict-seg-merge")
 def merge(
     input_path: str,
     output: str | None,
@@ -84,6 +96,7 @@ def merge(
     min_freq: int,
     pos: bool,
     force: bool,
+    temp_dir: str | None,
 ) -> None:
     """Merge multiple _wordfreq.txt files from a directory into one.
 
@@ -99,4 +112,5 @@ def merge(
         min_freq=min_freq,
         use_pos=pos,
         force=force,
+        temp_dir=temp_dir,
     )
