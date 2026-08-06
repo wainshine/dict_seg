@@ -519,6 +519,28 @@ class TestEndToEnd:
         # empty output: no header line, consistent with normal output format
         assert out.read_text(encoding="utf-8") == ""
 
+    def test_multi_batch_backpressure(self, tmp_path, monkeypatch):
+        from dict_seg import pipeline as pl
+
+        # Force 1 chunk per batch -> multiple batches, exercises backpressure
+        monkeypatch.setattr(pl, "CHUNKS_PER_BATCH", 1)
+        f = tmp_path / "corpus.txt"
+        f.write_text("品牌 颜色 材质\n" * 12000, encoding="utf-8")
+        out = tmp_path / "out.txt"
+        result = pl.run_pipeline(str(f), output_path=str(out), workers=1,
+                                 min_freq=1, force=True)
+        assert result == str(out)
+        content = out.read_text(encoding="utf-8")
+        assert "品牌" in content
+        assert "颜色" in content
+
+    def test_unreadable_file_skipped(self, tmp_path):
+        from dict_seg.pipeline import _safe_chunks
+
+        # Non-existent file: generator raises on first next(), wrapper swallows
+        chunks = list(_safe_chunks(str(tmp_path / "ghost.txt"), 100))
+        assert chunks == []
+
 
 class TestMergeWordfreq:
     def test_merge_non_pos(self, tmp_path):

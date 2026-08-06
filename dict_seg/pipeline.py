@@ -1,4 +1,5 @@
 import collections
+import collections.abc
 import os
 import re
 import shutil
@@ -292,6 +293,19 @@ def _read_chunks_by_lines(path: str, n: int, encoding: str = "utf-8") -> "collec
             yield chunk
 
 
+def _safe_chunks(path: str, n: int, encoding: str = "utf-8"):
+    """Yield chunks like _read_chunks_by_lines, but log-and-stop on read errors.
+
+    _read_chunks_by_lines is a generator: the open() happens on first
+    next(), so a try/except around its call site never catches read
+    failures. This wrapper catches them mid-iteration instead.
+    """
+    try:
+        yield from _read_chunks_by_lines(path, n, encoding=encoding)
+    except Exception:
+        print(f"  WARNING: Cannot read {path}, skipping.")
+
+
 # ── Temp file I/O ────────────────────────────────────────────────
 
 def _write_counter_to_file(counter: "collections.Counter", path: str, use_pos: bool = True) -> None:
@@ -504,13 +518,7 @@ def run_pipeline(
 
                 for fp in normal_files:
                     enc = file_encodings[fp]
-                    try:
-                        chunks_iter = _read_chunks_by_lines(fp, CHUNK_LINES,
-                                                            encoding=enc)
-                    except Exception:
-                        print(f"  WARNING: Cannot read {fp}, skipping.")
-                        continue
-                    for chunk in chunks_iter:
+                    for chunk in _safe_chunks(fp, CHUNK_LINES, enc):
                         batch_lines.extend(chunk)
                         batch_chunks += 1
 
@@ -524,7 +532,13 @@ def run_pipeline(
                             batch_id += 1
 
                             if len(futures) >= max_pending:
-                                futures.popleft().get(timeout=worker_timeout)
+                                try:
+                                    futures.popleft().get(
+                                        timeout=worker_timeout)
+                                except Exception:
+                                    pbar.close()
+                                    pool.terminate()
+                                    raise
                                 pbar.update(chunks_per_task.popleft())
 
                             futures.append(pool.apply_async(
@@ -554,6 +568,10 @@ def run_pipeline(
                           pre_seg),),
                     ))
                     chunks_per_task.append(batch_chunks)
+                    dispatched_chunks += batch_chunks
+                    if dispatched_chunks > pbar.total:
+                        pbar.total = dispatched_chunks
+                        pbar.refresh()
 
                 for fut, n in zip(futures, chunks_per_task):
                     try:

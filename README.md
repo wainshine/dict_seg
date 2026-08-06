@@ -165,7 +165,7 @@ counter = count_presegmented_pos(["品牌\t颜色\t材质"])              # 词�
 python3 -m pytest tests/ -v
 ```
 
-85 个用例覆盖 segment.py、pipeline.py、merge、CLI、预分词、超长行处理、集成测试。
+87 个用例覆盖 segment.py、pipeline.py、merge、CLI、预分词、超长行处理、多 batch 背压、集成测试。
 
 ## v1.4.0 更新
 
@@ -184,6 +184,8 @@ python3 -m pytest tests/ -v
 - 空语料输出空文件（原写 header 行，与正常输出格式不一致）
 - sort 进度条仅 tty 环境打印（重定向日志不再刷屏）
 - tqdm total 随实际 dispatch 动态上调（不再溢出 100%）
+- `_safe_chunks` 包装生成器：文件读取错误真正跳过（原 try/except 对生成器无效，损坏文件会崩溃流水线）
+- 背压处 worker 异常时 `pbar.close()` + `pool.terminate()` 后再抛出
 
 ## v1.2.0 更新
 
