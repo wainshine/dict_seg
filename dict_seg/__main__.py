@@ -1,5 +1,6 @@
 import click
 
+from . import __version__
 from .config import DEFAULT_MEM_MB, WORKERS, MIN_FREQ, WORKER_TIMEOUT_S
 from .pipeline import run_pipeline, merge_wordfreq_files
 
@@ -29,7 +30,7 @@ from .pipeline import run_pipeline, merge_wordfreq_files
                    "(default: system temp).")
 @click.option("--worker-timeout", default=WORKER_TIMEOUT_S,
               help="Per-batch worker timeout in seconds.")
-@click.version_option(version="1.4.0", prog_name="dict-seg")
+@click.version_option(version=__version__, prog_name="dict-seg")
 def main(
     input_path: str,
     output: str | None,
@@ -87,7 +88,7 @@ def main(
 @click.option("--temp-dir", default=None,
               help="Directory for temporary intermediate files "
                    "(default: system temp).")
-@click.version_option(version="1.4.0", prog_name="dict-seg-merge")
+@click.version_option(version=__version__, prog_name="dict-seg-merge")
 def merge(
     input_path: str,
     output: str | None,

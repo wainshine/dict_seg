@@ -109,6 +109,14 @@ class TestPosCutAndCount:
         assert len(keys[0]) == 2  # (word, pos)
 
 
+class TestCutAndCountTextPos:
+    def test_single_string_pos(self):
+        counter = cut_and_count_text_pos("我来到北京清华大学")
+        keys = list(counter.keys())
+        assert len(keys) > 0
+        assert all(isinstance(k, tuple) and len(k) == 2 for k in keys)
+
+
 class TestCountPresegmented:
     def test_basic(self):
         counter = count_presegmented(["品牌\t颜色\t材质\t"])
@@ -166,6 +174,31 @@ class TestCountPresegmentedPos:
         for k in counter.keys():
             assert isinstance(k, tuple)
             assert len(k) == 2
+
+
+class TestCountPresegmentedText:
+    def test_basic(self):
+        counter = count_presegmented_text("品牌\t颜色\t品牌")
+        assert counter["品牌"] == 2
+        assert counter["颜色"] == 1
+
+    def test_garbage_filtered(self):
+        counter = count_presegmented_text("35190107271\t品牌")
+        assert "35190107271" not in counter
+        assert counter["品牌"] == 1
+
+
+class TestCountPresegmentedTextPos:
+    def test_basic(self):
+        counter = count_presegmented_text_pos("品牌\t颜色")
+        words = {k[0] for k in counter.keys()}
+        assert "品牌" in words
+
+    def test_unknown_word_gets_x(self):
+        counter = count_presegmented_text_pos("abcd1234xyz")
+        key = list(counter.keys())[0]
+        assert key[0] == "abcd1234xyz"
+        assert key[1] == "x"
 
 
 # ── pipeline.py: utility function tests ───────────────────────────
@@ -236,6 +269,15 @@ class TestDetectEncoding:
         f.write_bytes(b'\xef\xbb\xbf' + "你好".encode("utf-8"))
         enc = _detect_file_encoding(str(f))
         assert enc == "utf-8"
+
+    def test_gbk_fallback(self, tmp_path):
+        # GBK bytes: utf-8 fails, gb18030/gbk candidate wins by CJK ratio
+        f = tmp_path / "gbk.txt"
+        f.write_bytes("品牌颜色材质测试文本\n".encode("gbk") * 50)
+        enc = _detect_file_encoding(str(f))
+        assert enc in ("gb18030", "gbk")
+        with open(str(f), encoding=enc) as fh:
+            assert "品牌" in fh.read()
 
 
 class TestIsSingleLineFile:
@@ -373,15 +415,21 @@ class TestWriteCounterToFile:
 
 class TestMakeSortCmd:
     def test_gnu_sort(self, monkeypatch):
+        # Patch both: _SORT_BIN is resolved at import time from PATH,
+        # so a machine with coreutils installed must not affect the test
+        monkeypatch.setattr("dict_seg.pipeline._SORT_BIN", "gsort")
         monkeypatch.setattr("dict_seg.pipeline._SORT_IS_GNU", True)
         cmd = _make_sort_cmd(1024, 8, "-k1", "-o", "out", "in")
+        assert cmd[0] == "gsort"
         assert "-S" in cmd
+        assert "1024M" in cmd
         assert "--parallel=8" in cmd
-        assert cmd[0] != "gsort"  # unchanged by monkeypatch
 
     def test_bsd_sort(self, monkeypatch):
+        monkeypatch.setattr("dict_seg.pipeline._SORT_BIN", "sort")
         monkeypatch.setattr("dict_seg.pipeline._SORT_IS_GNU", False)
         cmd = _make_sort_cmd(1024, 8, "-k1", "-o", "out", "in")
+        assert cmd[0] == "sort"
         assert "-S" not in cmd
         assert "--parallel" not in cmd
 
@@ -650,6 +698,21 @@ class TestMergeWordfreq:
         d.mkdir()
         (d / "a.txt").write_text("品牌\t5\n", encoding="utf-8")
         assert merge_wordfreq_files(str(d)) == ""
+
+    def test_merge_gbk_file_no_crash(self, tmp_path):
+        # Non-UTF-8 (GBK) wordfreq input: must not raise UnicodeDecodeError.
+        # Mojibake words get filtered by _has_chinese; the point is survival.
+        from dict_seg.pipeline import merge_wordfreq_files
+
+        d = tmp_path / "freqs"
+        d.mkdir()
+        (d / "a_wordfreq.txt").write_bytes("品牌\t5\n颜色\t3\n".encode("gbk"))
+        out = d / "merged_out.txt"
+
+        result = merge_wordfreq_files(str(d), output_path=str(out),
+                                      min_freq=1, force=True)
+        assert result == str(out)
+        assert out.exists()
 
 
 class TestStripHtmlPosIntegration:

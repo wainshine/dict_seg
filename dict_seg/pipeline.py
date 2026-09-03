@@ -350,7 +350,7 @@ def _merge_sorted_word_counts(input_path: str, output_path: str,
                               use_pos: bool = True,
                               min_freq: int = 1) -> int:
     count = 0
-    with open(input_path, "r", encoding="utf-8") as fin, \
+    with open(input_path, "r", encoding="utf-8", errors="replace") as fin, \
          open(output_path, "w", encoding="utf-8") as fout:
         prev_word = None
         total_freq = 0

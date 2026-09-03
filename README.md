@@ -43,7 +43,9 @@ dict-seg-merge /path/to/wordfreq_dir/ --pos --force
 
 POS 标签使用 jieba 的 ictclas 兼容标记集（n=名词, v=动词, r=代词 等）。预分词 POS 模式通过词典直接查找词性，词典未收录的标 `x`，不会重新切分 token。
 
-文件夹分词时自动排除已有的 `*wordfreq*` 文件和已合并的 `merged*` 文件，避免循环处理。
+自动生成的输出文件名带日期：分词为 `{stem}_{YYYYMMDD}_wordfreq.txt`（POS 模式 `{stem}_{YYYYMMDD}_pos_wordfreq.txt`），合并为 `merged_{YYYYMMDD}_wordfreq.txt`。
+
+文件夹分词时自动排除文件名含 `wordfreq` 的文件（含默认命名的 `merged_*_wordfreq.txt`），避免循环处理。注意：排除只认 `wordfreq` 字样；`merged*` 排除仅存在于 dict-seg-merge（它不收集已合并文件），自定义 `-o` 输出名若不含 `wordfreq`，重跑目录前请自行移出。
 
 ## CLI 参数
 
@@ -99,6 +101,8 @@ dict-seg-merge [OPTIONS] INPUT_DIR
 dict_seg/
 ├── pyproject.toml
 ├── README.md
+├── CHANGELOG.md      # 版本历史
+├── HANDOVER.md       # 代际会话交接（状态/已知问题/下一步）
 ├── dict_seg/
 │   ├── __init__.py     # API: run_pipeline, merge_wordfreq_files, count_presegmented, count_presegmented_pos 等
 │   ├── __main__.py     # CLI: dict-seg + dict-seg-merge (click)
@@ -165,49 +169,11 @@ counter = count_presegmented_pos(["品牌\t颜色\t材质"])              # 词�
 python3 -m pytest tests/ -v
 ```
 
-87 个用例覆盖 segment.py、pipeline.py、merge、CLI、预分词、超长行处理、多 batch 背压、集成测试。
+94 个用例覆盖 segment.py、pipeline.py、merge、CLI、预分词、编码回退、超长行处理、多 batch 背压、集成测试。
 
-## v1.4.0 更新
+## 更新日志
 
-- worker IPC 改造：batch 写入临时输入文件，worker 只接收文件路径（不再 pickle 大列表）
-- 过滤并入 merge 单遍扫描（中文过滤 + min_freq + 非整数容错），省一轮全量 I/O
-- `--temp-dir` 自定义临时目录（大语料避免撑爆系统盘），开始前磁盘空间不足 WARNING
-- `--worker-timeout` 可调 worker 超时（`WORKER_TIMEOUT_S` 常量，默认 600s）
-- user-dict 改由 Pool initializer 每 worker 进程加载一次（原每个 batch 重复加载）
-- macOS spawn 改用 `get_context("spawn")`，不再强制修改全局 multiprocessing 状态
-- `_merge_sorted_word_counts` 非整数 freq 容错（dict-seg-merge 处理脏数据不崩溃）
-- 单文件 wordfreq 也走完整 merge 流程（原直接 copy，行为不一致）
-- 编码检测回退改 `charset_normalizer.from_bytes` 64KB 采样（原 `from_path` 扫全文件）
-- user_dict 路径不存在时提前报 FileNotFoundError
-- 在途任务上限 workers×2（原 ×4），降低内存峰值
-- `--pre-seg --strip-html` 组合打 WARNING（strip-html 在预分词模式无效）
-- 空语料输出空文件（原写 header 行，与正常输出格式不一致）
-- sort 进度条仅 tty 环境打印（重定向日志不再刷屏）
-- tqdm total 随实际 dispatch 动态上调（不再溢出 100%）
-- `_safe_chunks` 包装生成器：文件读取错误真正跳过（原 try/except 对生成器无效，损坏文件会崩溃流水线）
-- 背压处 worker 异常时 `pbar.close()` + `pool.terminate()` 后再抛出
-
-## v1.2.0 更新
-
-- `--pre-seg` 预分词文件词频统计（直接 tab 切分计数，不走 jieba，极快）
-- `--pre-seg --pos` 预分词词性标注（词典直接查找，不切分 token，未知标 `x`）
-- `count_presegmented` / `count_presegmented_pos` Python API
-- `--user-dict` 支持自定义 jieba 词典
-- `--version` CLI 选项
-- `use_pos` 参数命名（替换 `no_pos` 双否定）
-- cgroup-aware `cpu_count()`（容器环境自动限并发）
-- worker `.get()` 600s 超时保护
-- `_is_single_line_file` 超长行检测（平均行 >64KB 自动触发拆分）
-- `_split_file_to_dir` 大文件拆分为 500MB 子文件后走正常流水线
-- `_read_chunks_by_lines` 字符限流（2M 字符上限）+ 超长行自动切 200K 子块
-- 进度条行数估算基于前 64KB 换行符采样
-- 损坏文件/编码检测失败自动跳过（非崩溃）
-- 过滤阶段 `int(freq_s)` 容错（跳过非整数行）
-- 提取共享 helpers：`_filter_and_sort_final`、`_monitor_sort_progress`
-- `merge_wordfreq_files` 增加排序进度监控
-- POS 合并 guard `pos_counts` 全覆盖
-- `--strip-html` 用 `\n` 拼接行保留边界
-- 删除死代码 `_process_single_line_file`（~72 行）
+见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 修改指南
 
