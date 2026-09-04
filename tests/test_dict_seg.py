@@ -857,16 +857,18 @@ class TestSplitFileToDir:
 
 class TestCLI:
     def test_version(self):
+        from dict_seg import __version__
         runner = CliRunner()
         result = runner.invoke(main, ["--version"])
         assert result.exit_code == 0
-        assert "1.4.0" in result.output
+        assert __version__ in result.output
 
     def test_merge_version(self):
+        from dict_seg import __version__
         runner = CliRunner()
         result = runner.invoke(merge, ["--version"])
         assert result.exit_code == 0
-        assert "1.4.0" in result.output
+        assert __version__ in result.output
 
     def test_user_dict(self, tmp_path):
         corpus = tmp_path / "corpus.txt"

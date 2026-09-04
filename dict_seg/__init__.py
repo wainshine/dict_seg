@@ -1,4 +1,4 @@
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
 from .pipeline import run_pipeline, merge_wordfreq_files
 from .segment import cut_and_count, cut_and_count_pos

@@ -2,9 +2,9 @@
 
 dict-seg 版本历史。版本号单源：`dict_seg/__init__.py::__version__`（`pyproject.toml` 发版时手动同步）。
 
-## 未发布（Unreleased）
+## v1.4.1（2026-09-03，自审计修复）
 
-第 4 代主会话自审计修复：
+第 4 代主会话自审计修复（无行为变更的功能项，纯 bugfix + 测试 + 文档）：
 
 - `merge_wordfreq_files` 读输入加 `errors="replace"`：GBK 等非 UTF-8 词频文件不再 `UnicodeDecodeError` 崩溃（mojibake 词由中文过滤层筛除）
 - 版本号单源化：`__init__.py` 新增 `__version__`，`__main__.py` 两处 `@click.version_option` 改为引用（原硬编码 "1.4.0" 有漂移风险）
