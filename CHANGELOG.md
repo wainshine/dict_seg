@@ -1,10 +1,11 @@
 # CHANGELOG
 
-dict-seg 版本历史。版本号单源：`dict_seg/__init__.py::__version__`（`pyproject.toml` 发版时手动同步）。
+dict-seg 版本历史。版本号唯一源：`pyproject.toml`；`dict_seg/__init__.py::__version__` 为发版时同步的副本（测试断言引用副本防漂移）。
 
 ## 未发布（W1 非代码整改，2026-12-01）
 
 - 新增 `scripts/check.sh` 本地门禁（pytest 全量，TST-14）；README 测试节改为「命令 + 期望输出 + 快照日期」并声明 TST-05 冒烟（M-P2-2、E-P3-02）
+- 新增 `AGENTS.md`（B-lite ≤60 行）与 `CONTRACTS.md`（一页：输入/输出/不变量/格式/失败模式/超时/样例）；HANDOVER 重构为五段并统一版本源表述（M-P1-1、M-P2-3、E-P2-03）
 
 ## v1.4.1（2026-09-03，自审计修复）
 

@@ -101,6 +101,8 @@ dict-seg-merge [OPTIONS] INPUT_DIR
 dict_seg/
 ├── pyproject.toml
 ├── README.md
+├── AGENTS.md         # Agent 硬纪律（B-lite ≤60 行）
+├── CONTRACTS.md      # 对外契约（TSV 输出/不变量/失败模式/超时）
 ├── CHANGELOG.md      # 版本历史
 ├── HANDOVER.md       # 代际会话交接（状态/待办/决策与坑/验证/下一步）
 ├── scripts/
