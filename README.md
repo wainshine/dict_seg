@@ -102,7 +102,9 @@ dict_seg/
 ├── pyproject.toml
 ├── README.md
 ├── CHANGELOG.md      # 版本历史
-├── HANDOVER.md       # 代际会话交接（状态/已知问题/下一步）
+├── HANDOVER.md       # 代际会话交接（状态/待办/决策与坑/验证/下一步）
+├── scripts/
+│   └── check.sh      # 本地门禁（pytest 全量）
 ├── dict_seg/
 │   ├── __init__.py     # API: run_pipeline, merge_wordfreq_files, count_presegmented, count_presegmented_pos 等
 │   ├── __main__.py     # CLI: dict-seg + dict-seg-merge (click)
@@ -163,13 +165,17 @@ counter = count_presegmented_pos(["品牌\t颜色\t材质"])              # 词�
 | `charset-normalizer >= 3.0` | 编码检测 |
 | `pytest >= 8.0` (dev) | 测试框架 |
 
-## 测试
+## 测试与验证
+
+**改完必须跑**：
 
 ```bash
-python3 -m pytest tests/ -v
+bash scripts/check.sh     # 本地门禁：pytest 全量；退出码 0 即通过
 ```
 
-94 个用例覆盖 segment.py、pipeline.py、merge、CLI、预分词、编码回退、超长行处理、多 batch 背压、集成测试。
+期望：退出码 0，末行形如 `<N> passed in <T>s`（快照 2026-12-01 实测通过；用例数随代码变化，以命令实际输出为准）。
+
+该命令同时作为 TST-05 冒烟/锚点自检：正常 <60 秒、无网络/付费依赖、只写系统临时目录，不改仓库内数据。覆盖 segment.py、pipeline.py、merge、CLI、预分词、编码回退、超长行处理、多 batch 背压与集成测试。
 
 ## 更新日志
 
