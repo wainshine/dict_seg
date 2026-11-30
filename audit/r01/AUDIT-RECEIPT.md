@@ -135,6 +135,7 @@
 ## 5. 残留风险与说明
 
 - **未提交改动**：无。交付前 `git status --porcelain` 为空（见 §6 复验命令）。
+- **交付复核（2026-12-01 00:13）**：`audit_projects` 问题 0 项；`check_handover` 不合格 0；`check_drift` 0；`check_links` 0；`bash scripts/check.sh` 94 passed；`git status --porcelain` 空；`git log -1 -- audit/r01/AUDIT-RECEIPT.md` == `git rev-parse HEAD`。
 - **环境差异**：验证环境 macOS / Python 3.14 / pytest 9.0.3；jieba 触发 `pkg_resources` deprecation warning（非失败）。若有 `gsort` 则外部排序用 GNU sort，否则 BSD sort；两者均已由测试桩覆盖。
 - **范围外发现（未修，未计入本回执问题数）**：
   1. `python3 -m dict_seg` 只加载模块、不执行 CLI（`dict_seg/__main__.py` 无 `if __name__ == "__main__"` 调用）；`dict-seg` 控制台入口正常。需代码批，非本次文档范围。

@@ -1,7 +1,7 @@
 # HANDOVER — dict-seg 代际会话交接
 
 > 文档ID：`dict-seg-HO-001`｜状态：生效｜归属：主会话｜生效：`2026-12-01`
-> 更新：`2026-12-01`｜更新者：编码会话（W1 r01）｜会话类型：编码会话
+> 更新：`2026-12-01 00:13`｜更新者：编码会话（W1 r01）｜会话类型：编码会话
 > session-id：`dict_seg-w1-r01`｜goal：完成 W1 非代码整改并交付 r01 审计回执
 > known_gaps：见 §3.2（Big5 检测失效、sort 孤儿进程等）
 > 下一步执行者：主会话/审计会话（复验回执）｜audit-round：`1`
@@ -16,7 +16,7 @@
 | Git 分支 / HEAD | `main` / 以 `git log -1 --oneline` 为准；本代按授权本地提交，未 push |
 | 未提交改动 | 无（交付以 `git status --porcelain` 为空为准） |
 | 版本域 | 产品版本（PyPI 风格单包） |
-| 最近一次验证 | `bash scripts/check.sh` → pytest 全量通过（快照 2026-12-01） |
+| 最近一次验证 | `bash scripts/check.sh` → 94 passed（2026-12-01）；audit_projects 0 项、check_handover 不合格 0、check_drift 0、check_links 0 |
 | W1 提交 | `76295a3`（门禁/测试节）、`4136bff`（AGENTS/CONTRACTS/HANDOVER）；回执提交以 `git log -1 -- audit/r01/AUDIT-RECEIPT.md` 为准 |
 | 已知失败/报错 | 无新增失败；已知限制见 §3.2 |
 | 后台任务 | 无 |
