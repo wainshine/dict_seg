@@ -17,13 +17,14 @@
 | 未提交改动 | 无（交付以 `git status --porcelain` 为空为准） |
 | 版本域 | 产品版本（PyPI 风格单包） |
 | 最近一次验证 | `bash scripts/check.sh` → pytest 全量通过（快照 2026-12-01） |
+| W1 提交 | `76295a3`（门禁/测试节）、`4136bff`（AGENTS/CONTRACTS/HANDOVER）；回执提交以 `git log -1 -- audit/r01/AUDIT-RECEIPT.md` 为准 |
 | 已知失败/报错 | 无新增失败；已知限制见 §3.2 |
 | 后台任务 | 无 |
 | 环境状态 | Python ≥3.10；依赖见 [pyproject.toml](./pyproject.toml)；`dict_seg` 以 editable 安装 |
 
 **最近完成的事**：
 
-1. W1 非代码整改：补 [AGENTS.md](./AGENTS.md)、[CONTRACTS.md](./CONTRACTS.md)、`scripts/check.sh`，重构本文件五段（证据见 `audit/r01/AUDIT-RECEIPT.md`）
+1. W1 非代码整改：补 [AGENTS.md](./AGENTS.md)、[CONTRACTS.md](./CONTRACTS.md)、`scripts/check.sh`，重构本文件五段并写 r01 回执（证据见 [audit/r01/AUDIT-RECEIPT.md](./audit/r01/AUDIT-RECEIPT.md)）
 2. v1.4.1 自审计：GBK 容错、版本号单源化、补测试（数量以门禁输出为准，见 [CHANGELOG.md](./CHANGELOG.md)）
 
 ## 2. 待办
@@ -32,7 +33,7 @@
 |---|---|---|---|---|
 | P0 | 无 | — | — | — |
 | P1 | 无 | — | — | — |
-| P2 | W1 回执复验 | 审计会话按 `audit/r01/AUDIT-RECEIPT.md` 抽查 5 个问题ID | 状态与证据一致 | 无 |
+| P2 | W1 回执复验 | 审计会话按 [audit/r01/AUDIT-RECEIPT.md](./audit/r01/AUDIT-RECEIPT.md) 抽查 5 个问题ID | 状态与证据一致 | 无 |
 | P2 | Big5 检测失效（已知坑 #1） | 需处理繁体语料时立项 | 纯 Big5 文件可正确识别 | 无 |
 | P3 | `_sort_by_freq_final` 未登记 `_running_sorts` | Ctrl-C 场景补登记 | 中断后无残留 sort | 无 |
 | P3 | `python3 -m dict_seg` 不触发 CLI（无 `__main__` 调用） | 下一代码批评估补 `if __name__ == "__main__": main()` | 模块方式可运行 | 需业主批准代码批 |
@@ -77,4 +78,4 @@ git status --porcelain                                       # 交付前应为�
 
 ## 5. 下一步第一个动作
 
-主会话/审计会话复验 `audit/r01/AUDIT-RECEIPT.md` 中 5 个问题ID的证据；确认是否需要开代码批（§2 的 P3 两项），无则本仓 W1 收口。
+主会话/审计会话复验 [audit/r01/AUDIT-RECEIPT.md](./audit/r01/AUDIT-RECEIPT.md) 中 5 个问题ID的证据；确认是否需要开代码批（§2 的 P3 两项），无则本仓 W1 收口。
