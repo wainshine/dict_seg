@@ -2,6 +2,16 @@
 
 dict-seg 版本历史。版本号唯一源：`pyproject.toml`；`dict_seg/__init__.py::__version__` 为发版时同步的副本（测试断言引用副本防漂移）。
 
+## 未发布（review-1213 未闭环收尾，2026-12-14）
+
+- 修复纯 Big5 编码误判：UTF-8 容错分支同时看替换率与 CJK 占比，纯 Big5 回退到 big5（A-06；新增 `test_big5_fallback` 与 UTF-8 坏字节回归）
+- `python3 -m dict_seg` 补模块入口调用（A-07；新增 CLI 回归）
+- 最终频次排序登记 `_running_sorts`，Ctrl-C 可终止；sort 失败统一 `RuntimeError`（A-08；新增 2 个回归）
+- `.gitignore` 补 `models/`、`weights/` 与常见模型/压缩产物（A-11）
+- AGENTS/HANDOVER Git 规则对齐 D-032/D-033：只禁 pull/push/reset/checkout/改历史，本地 add/commit 允许（作者 `yiAgent` + trailers）、不要求 GitHub CLI、pull 非 commit 前置（A-10）
+- 历史 v1.0.0~v1.4.1 为 lightweight tag：未移动/删除，待业主决策（A-09）
+- 回执更新：[audit/review-1213/AUDIT-RECEIPT.md](./audit/review-1213/AUDIT-RECEIPT.md)
+
 ## 未发布（review-1213 存量治理自审，2026-12-13）
 
 - `.gitignore` 补凭据/隐私、数据与产物、缓存三节（GIT-01/SEC-06；A-01）

@@ -124,13 +124,17 @@ def _sort_by_freq_final(input_path: str, output_path: str, use_pos: bool,
                         mem_mb: int, workers: int) -> None:
     print("  Sorting by frequency descending...")
     sort_key = "-k2,2" if not use_pos else "-k3,3"
-    subprocess.run(
+    p = subprocess.Popen(
         _make_sort_cmd(mem_mb, workers,
                        "-t", "\t", sort_key, "-nr",
                        "-o", output_path, input_path),
-        check=True,
+        stderr=subprocess.PIPE, text=True,
         env={**os.environ, "LC_ALL": "C"},
     )
+    _running_sorts.append(p)
+    _, stderr = p.communicate()
+    if p.returncode != 0:
+        raise RuntimeError(f"Sort failed: {stderr}")
 
 
 def _init_worker(user_dict: str | None) -> None:
@@ -207,9 +211,15 @@ def _detect_file_encoding(filepath: str) -> str:
             return "utf-8"
     except UnicodeDecodeError:
         text = sample.decode("utf-8", errors="replace")
-        ch = sum(1 for c in text if 0x4E00 <= ord(c) <= 0x9FFF)
-        if len(text) > 0 and ch > len(text) * 0.005:
-            return "utf-8"
+        n = len(text)
+        if n:
+            bad_ratio = text.count("\ufffd") / n
+            cjk_ratio = sum(1 for c in text
+                            if 0x4E00 <= ord(c) <= 0x9FFF) / n
+            # 纯 Big5/GBK 在 UTF-8 下替换率很高，不能因为偶发 CJK 就判 utf-8
+            if ((bad_ratio <= 0.05 and cjk_ratio > 0.005)
+                    or (bad_ratio <= 0.2 and cjk_ratio > 0.1)):
+                return "utf-8"
 
     candidates = ["gb18030", "gbk", "big5"]
     best_enc = "utf-8"

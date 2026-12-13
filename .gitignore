@@ -41,6 +41,19 @@ output/
 *.db
 *.log
 
+# ---------- 模型与发布产物（GIT-01/GIT-02） ----------
+# 模型权重/发布包体积大且可重建，不入 git；确需入库走 LFS/发布附件并由业主批准。
+models/
+weights/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.zip
+*.tar.gz
+*.tgz
+
 # ---------- 缓存与临时文件 ----------
 .pytest_cache/
 .tmp/

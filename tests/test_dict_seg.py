@@ -3,6 +3,8 @@
 import collections
 import io
 import os
+import subprocess
+import sys
 import tempfile
 
 import pytest
@@ -278,6 +280,23 @@ class TestDetectEncoding:
         assert enc in ("gb18030", "gbk")
         with open(str(f), encoding=enc) as fh:
             assert "品牌" in fh.read()
+
+    def test_big5_fallback(self, tmp_path):
+        # 纯 Big5：UTF-8 解码替换率高，不能仅凭偶发 CJK 误判为 utf-8
+        f = tmp_path / "big5.txt"
+        f.write_bytes("繁體中文測試：這是一個用於檢測編碼的範例文件。"
+                      .encode("big5") * 20)
+        enc = _detect_file_encoding(str(f))
+        assert enc in ("big5", "cp950")
+        with open(str(f), encoding=enc) as fh:
+            assert "繁體中文" in fh.read()
+
+    def test_utf8_with_single_bad_byte(self, tmp_path):
+        # 合法 UTF-8 少量坏字节仍应判 utf-8（不能误伤既有容错）
+        f = tmp_path / "utf8-bad.txt"
+        f.write_bytes("你好世界，这是一个正常的中文测试文本。".encode("utf-8")
+                      + bytes([0xFF]))
+        assert _detect_file_encoding(str(f)) == "utf-8"
 
 
 class TestIsSingleLineFile:
@@ -752,6 +771,43 @@ class TestSortByFreqFinal:
         cols = lines[0].split("\t")
         assert len(cols) == 3
 
+    def test_registers_running_sort(self, monkeypatch):
+        import dict_seg.pipeline as pipeline
+
+        class FakeProc:
+            returncode = 0
+
+            def communicate(self, timeout=None):
+                assert fake in pipeline._running_sorts
+                return (b"", b"")
+
+        fake = FakeProc()
+        monkeypatch.setattr(pipeline.subprocess, "Popen",
+                            lambda *a, **k: fake)
+        pipeline._running_sorts.clear()
+        try:
+            _sort_by_freq_final("in.txt", "out.txt", False, 64, 1)
+        finally:
+            pipeline._running_sorts.clear()
+
+    def test_sort_failure_raises_runtime_error(self, monkeypatch):
+        import dict_seg.pipeline as pipeline
+
+        class FakeProc:
+            returncode = 2
+
+            def communicate(self, timeout=None):
+                return (b"", b"sort: boom")
+
+        monkeypatch.setattr(pipeline.subprocess, "Popen",
+                            lambda *a, **k: FakeProc())
+        pipeline._running_sorts.clear()
+        try:
+            with pytest.raises(RuntimeError, match="Sort failed"):
+                _sort_by_freq_final("in.txt", "out.txt", False, 64, 1)
+        finally:
+            pipeline._running_sorts.clear()
+
 
 class TestSegmentWorker:
     def test_worker_reads_input_file(self, tmp_path):
@@ -869,6 +925,15 @@ class TestCLI:
         result = runner.invoke(merge, ["--version"])
         assert result.exit_code == 0
         assert __version__ in result.output
+
+    def test_python_m_entry(self):
+        import dict_seg
+        result = subprocess.run(
+            [sys.executable, "-m", "dict_seg", "--version"],
+            capture_output=True, text=True, timeout=120,
+        )
+        assert result.returncode == 0
+        assert dict_seg.__version__ in result.stdout
 
     def test_user_dict(self, tmp_path):
         corpus = tmp_path / "corpus.txt"

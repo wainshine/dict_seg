@@ -83,7 +83,7 @@ dict-seg-merge [OPTIONS] INPUT_DIR
 
 三阶段流水线：
 
-1. **文件准备** — 递归收集、编码检测（UTF-8→GB18030→GBK→Big5→charset_normalizer 64KB 采样；已知限制：纯 Big5 文件可能被误判为 UTF-8，见 [HANDOVER](./HANDOVER.md) §3.2 #1）、单行/超长行文件检测（平均行 >64KB 触发拆分）。编码检测或读取失败时自动跳过损坏文件。开始前检查临时盘可用空间，不足时打 WARNING
+1. **文件准备** — 递归收集、编码检测（UTF-8→GB18030→GBK→Big5→charset_normalizer 64KB 采样）、单行/超长行文件检测（平均行 >64KB 触发拆分）。编码检测或读取失败时自动跳过损坏文件。开始前检查临时盘可用空间，不足时打 WARNING
 2. **并行分词+计数** — 5000 行/chunk、2M 字符上限/chunk，10 chunk/batch 写入临时输入文件，Pool 多进程并行（macOS 用 `spawn` context 避免死锁，不污染全局状态）。worker 只接收输入/输出文件路径，无大对象 IPC 序列化。用户词典通过 Pool initializer 每 worker 进程只加载一次。超长行自动切 200K 字符子块。四种模式：jieba 分词、预分词计数、预分词词性标注。每个 batch 带超时保护（默认 600s，`--worker-timeout` 可调）。超长行文件先拆分为 500MB 子文件再走正常流水线
 3. **归并+输出** — 拼接 temp 文件 → 系统 sort（带进度监控）→ 单遍合并同词（同时做中文过滤 + 频次过滤 + 非整数容错）→ 按频降序输出
 
@@ -176,7 +176,7 @@ counter = count_presegmented_pos(["品牌\t颜色\t材质"])              # 词�
 bash scripts/check.sh     # 本地门禁：pytest 全量；退出码 0 即通过
 ```
 
-期望：退出码 0，末行形如 `<N> passed in <T>s`（快照 2026-12-13 实测通过；用例数随代码变化，以命令实际输出为准）。
+期望：退出码 0，末行形如 `<N> passed in <T>s`（快照 2026-12-14 实测通过；用例数随代码变化，以命令实际输出为准）。
 
 该命令同时作为 TST-05 冒烟/锚点自检：正常 <60 秒、无网络/付费依赖、只写系统临时目录，不改仓库内数据。覆盖 segment.py、pipeline.py、merge、CLI、预分词、编码回退、超长行处理、多 batch 背压与集成测试。
 

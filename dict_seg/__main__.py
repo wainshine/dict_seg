@@ -115,3 +115,7 @@ def merge(
         force=force,
         temp_dir=temp_dir,
     )
+
+
+if __name__ == "__main__":
+    main()
