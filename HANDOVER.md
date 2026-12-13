@@ -1,7 +1,7 @@
 # HANDOVER — dict-seg 代际会话交接
 
 > 文档ID：`dict-seg-HO-001`｜状态：生效｜归属：主会话｜生效：`2026-12-01`
-> 更新：`2026-12-13 21:16`｜更新者：lead（DSH 主会话，review-1213 自审）｜会话类型：主会话（自审/自修/自验）
+> 更新：`2026-12-13 21:25`｜更新者：lead（DSH 主会话，review-1213 自审）｜会话类型：主会话（自审/自修/自验）
 > session-id：`未暴露（DSH Web 会话不提供稳定 ID）`｜goal：review-1213 存量治理自审/自修/自验并交付统一回执｜下一步执行者：主会话（收口）/审计会话（L2 复验）
 > writer/until：`lead（DSH）` / `2026-12-13 23:59`｜known_gaps：Big5 检测失效、`python3 -m dict_seg` 无模块入口调用、`_sort_by_freq_final` 未登记 `_running_sorts`（见 §3.2）
 > audit-round：`2`｜audit-baseline：`643d6e8`（review-1213 自审对象 commit；W1 派发单原件已移入治理仓 Git 历史 `28f1333^:reports/w1-dispatch/dict_seg.md`）
@@ -17,7 +17,7 @@
 | 版本域 | 产品版本（PyPI 风格单包） |
 | 最近一次验证 | 2026-12-13：`bash scripts/check.sh` → 94 passed（exit 0）；`project_selfcheck.py --project dict_seg --json` → PASS；`check_links` 0 断链、`check_drift` 0、`check_secrets`（含 `--history`）0 风险 |
 | W1 提交 | `76295a3`（门禁/测试节）、`4136bff`（AGENTS/CONTRACTS/HANDOVER）；r01 回执提交以 `git log -1 -- audit/r01/AUDIT-RECEIPT.md` 为准 |
-| review-1213 提交 | 整改/回执 commit 与证据见 [audit/review-1213/AUDIT-RECEIPT.md](./audit/review-1213/AUDIT-RECEIPT.md) §2/§6 |
+| review-1213 提交 | 整改 `bdd2194`；回执提交以 `git log -1 -- audit/review-1213/AUDIT-RECEIPT.md` 为准；证据见 [回执 §2/§6](./audit/review-1213/AUDIT-RECEIPT.md) |
 | 已知失败/报错 | 无新增失败；已知限制见 §3.2 |
 | 后台任务 | 无 |
 | 环境状态 | Python ≥3.10；依赖见 [pyproject.toml](./pyproject.toml)；`dict_seg` 以 editable 安装 |
