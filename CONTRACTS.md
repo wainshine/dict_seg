@@ -1,6 +1,6 @@
 # dict-seg 对外契约（CONTRACTS）
 
-> 文档ID：`dict-seg-API-001`｜状态：生效 v1.0｜归属：主会话｜生效：`2026-12-01`
+> 文档ID：`dict-seg-API-001`｜状态：生效 v1.1｜归属：主会话｜生效：`2026-12-01`（v1.1 修订 2026-12-13）
 > 关联：[README.md](./README.md)（用法）、[HANDOVER.md](./HANDOVER.md)（状态/坑）、治理规范 `../yiAgent/docs/11-上下游接口.md`
 > 本文件是跨仓契约唯一书写处；代码与本文冲突时先停下对齐。B-lite 一页指针：细节以代码与 `tests/` 为准。
 
@@ -10,7 +10,7 @@
 |---|---|---|---|
 | `dict_build_py`（registry 登记，未在本仓代码内接线） | 用户传给 CLI/`run_pipeline()` 的语料路径；本仓不主动拉取 | 文本文件；目录递归只收 `.txt/.csv/.json/.sql/.md/.html/.htm`（单文件不校验扩展名） | 路径不存在：CLI 退出码 2（click），API `FileNotFoundError` |
 | 用户 | `--user-dict` 自定义 jieba 词典 | UTF-8 文本词典 | 路径不存在：`FileNotFoundError`（API）/非零退出（CLI） |
-| 用户 | 编码 | UTF-8 优先；回退 GB18030 → GBK → Big5 → charset_normalizer（64KB 采样，`errors="replace"`） | 检测/读取异常：`WARNING` 并跳过该文件 |
+| 用户 | 编码 | UTF-8 优先；回退 GB18030 → GBK → Big5 → charset_normalizer（64KB 采样，`errors="replace"`）；已知限制：纯 Big5 文件可能被误判为 UTF-8（见 HANDOVER §3.2 #1，修复需代码批） | 检测/读取异常：`WARNING` 并跳过该文件 |
 
 只读声明：对上表输入（语料、用户词典）只读，不修改、不移动、不删除；编码检测只读 64KB 采样。
 
@@ -101,4 +101,5 @@ dict-seg /tmp/dict_seg_demo.txt --pre-seg --min-freq 1 --force
 
 | 版本 | 日期 | 变更 | 类型 |
 |---|---|---|---|
+| v1.1 | 2026-12-13 | 编码行补 Big5 已知限制（review-1213 自审 A-03） | 文档修订 |
 | v1.0 | 2026-12-01 | 首版：按 W1 M-P2-3 从代码与测试提取 | 新建 |

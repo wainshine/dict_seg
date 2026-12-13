@@ -2,6 +2,14 @@
 
 dict-seg 版本历史。版本号唯一源：`pyproject.toml`；`dict_seg/__init__.py::__version__` 为发版时同步的副本（测试断言引用副本防漂移）。
 
+## 未发布（review-1213 存量治理自审，2026-12-13）
+
+- `.gitignore` 补凭据/隐私、数据与产物、缓存三节（GIT-01/SEC-06；A-01）
+- HANDOVER 按模板补 `writer/until` 与 `known_gaps`，`audit-round` 滚动到 2，`audit-baseline` 改为 commit `643d6e8`；刷新状态快照/待办/下一步，D-002 去掉会过期的 tracked 计数（A-02、A-05）
+- README/CONTRACTS 补纯 Big5 编码已知限制，避免宣称与实测不一致（A-03；功能修复待代码批，A-06）
+- README「项目结构」补 `audit/`；测试快照日期刷新为 2026-12-13（A-04）
+- 回执：[audit/review-1213/AUDIT-RECEIPT.md](./audit/review-1213/AUDIT-RECEIPT.md)；自审不替代 L2
+
 ## 未发布（W1 非代码整改，2026-12-01）
 
 - 新增 `scripts/check.sh` 本地门禁（pytest 全量，TST-14）；README 测试节改为「命令 + 期望输出 + 快照日期」并声明 TST-05 冒烟（M-P2-2、E-P3-02）
