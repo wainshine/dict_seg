@@ -5,7 +5,7 @@
 > session-id：`未暴露（DSH Web 会话不提供稳定 ID）`｜goal：review-1214 自审→自修→自验（UTF-8 BOM、merge 输入校验、规范对齐）｜下一步执行者：审计会话（L2 复验）/业主（A-09 tag 决策）
 > writer/until：`lead（DSH）` / `2026-12-15 06:00`｜known_gaps：历史 release tag 仍为 lightweight（A-09，待业主）；编码检测对极端 ASCII 占优的 legacy 混排未穷举；registry `health`/`last_commit` 由治理侧维护
 > audit-round：`3`｜audit-baseline：`ed00f67`（review-1214 自审对象 commit；上一轮 review-1213 收尾；W1 派发单原件已移入治理仓 Git 历史 `28f1333^:reports/w1-dispatch/dict_seg.md`）
-> 关联：[README](./README.md)、[AGENTS](./AGENTS.md)、[CONTRACTS](./CONTRACTS.md)、[CHANGELOG](./CHANGELOG.md)、[audit/r01](./audit/r01/AUDIT-RECEIPT.md)、[audit/review-1213](./audit/review-1213/AUDIT-RECEIPT.md)
+> 关联：[README](./README.md)、[AGENTS](./AGENTS.md)、[CONTRACTS](./CONTRACTS.md)、[CHANGELOG](./CHANGELOG.md)、[audit/r01](./audit/r01/AUDIT-RECEIPT.md)、[audit/review-1213](./audit/review-1213/AUDIT-RECEIPT.md)、[audit/review-1214](./audit/review-1214/AUDIT-RECEIPT.md)
 
 ## 1. 状态快照
 
@@ -18,13 +18,14 @@
 | 最近一次验证 | 2026-12-14：`bash scripts/check.sh` → 104 passed（exit 0）；`project_selfcheck --json --run-tests --history` → PASS；`python3 -m dict_seg --version` 正常；UTF-8 BOM 输入 → 无 BOM 输出（A-01）；纯 Big5 回退 `big5` |
 | W1 提交 | `76295a3`（门禁/测试节）、`4136bff`（AGENTS/CONTRACTS/HANDOVER）；r01 回执提交以 `git log -1 -- audit/r01/AUDIT-RECEIPT.md` 为准 |
 | review-1213 提交 | 自审 `bdd2194`、收尾 `afab6cf`；回执提交以 `git log -1 -- audit/review-1213/AUDIT-RECEIPT.md` 为准 |
+| review-1214 提交 | 整改 `5c25646`；回执提交以 `git log -1 --format=%h -- audit/review-1214/AUDIT-RECEIPT.md` 为准（交付时等于 HEAD） |
 | 已知失败/报错 | 无新增失败；已知限制见 §3.2 |
 | 后台任务 | 无 |
 | 环境状态 | Python ≥3.10；依赖见 [pyproject.toml](./pyproject.toml)；`dict_seg` 以 editable 安装 |
 
 **最近完成的事**（按时间倒序）：
 
-1. review-1214 自审/自修/自验：修复 UTF-8 BOM 输入（A-01）与 merge 非目录输入报错（A-02）；补 README 平台约束/文档漂移（A-03、A-04）、HANDOVER/AGENTS 轮次与规则对齐（A-05）、`.gitignore` 七层补齐（A-06）；证据见回执 `audit/review-1214/AUDIT-RECEIPT.md`（自审，不替代 L2）
+1. review-1214 自审/自修/自验：修复 UTF-8 BOM 输入（A-01）与 merge 非目录输入报错（A-02）；补 README 平台约束/文档漂移（A-03、A-04）、HANDOVER/AGENTS 轮次与规则对齐（A-05）、`.gitignore` 七层补齐（A-06）；证据见 [audit/review-1214/AUDIT-RECEIPT.md](./audit/review-1214/AUDIT-RECEIPT.md)（自审，不替代 L2）
 2. review-1213 未闭环收尾：修复 A-06 纯 Big5 误判、A-07 `python3 -m dict_seg` 模块入口、A-08 最终排序登记 `_running_sorts`；补 `.gitignore` 模型/发布产物规则、AGENTS/HANDOVER Git 规则对齐 D-032/D-033；A-09 历史 lightweight tag 未动、待业主决策（证据见 [回执](./audit/review-1213/AUDIT-RECEIPT.md)）
 3. review-1213 自审/自修/自验：补 `.gitignore` 凭据层、HANDOVER 模板字段与快照、README/CONTRACTS 的 Big5 已知限制、README 结构与 D-002 过期计数（证据见 [audit/review-1213/AUDIT-RECEIPT.md](./audit/review-1213/AUDIT-RECEIPT.md)，自审不替代 L2）
 4. W1 非代码整改：补 [AGENTS.md](./AGENTS.md)、[CONTRACTS.md](./CONTRACTS.md)、`scripts/check.sh`，重构本文件五段并写 r01 回执（证据见 [audit/r01/AUDIT-RECEIPT.md](./audit/r01/AUDIT-RECEIPT.md)）
@@ -92,4 +93,4 @@ git status --porcelain                                       # 交付前应为�
 
 ## 5. 下一步第一个动作
 
-主会话/审计会话按 `audit/review-1214/AUDIT-RECEIPT.md` §6 复跑验收命令；业主对 A-09 历史 lightweight tag 作书面决策（推荐保留历史不改写；如重建 annotated 走 GIT-06）。
+主会话/审计会话按 [audit/review-1214/AUDIT-RECEIPT.md](./audit/review-1214/AUDIT-RECEIPT.md) §6 复跑验收命令；业主对 A-09 历史 lightweight tag 作书面决策（推荐保留历史不改写；如重建 annotated 走 GIT-06）。

@@ -9,7 +9,7 @@ dict-seg 版本历史。版本号唯一源：`pyproject.toml`；`dict_seg/__init
 - README/CONTRACTS 同步：Python API 的 macOS `spawn` 主模块保护说明、BOM 行为、merge 输入失败模式（A-01~A-03）
 - 文档轮次对齐（A-04/A-05）：README audit 行与 `merged` 排除描述；HANDOVER `audit-round=3`/`audit-baseline=ed00f67`；AGENTS Git 规则覆盖 review-1214 并补 D-031 证据内嵌规则
 - `.gitignore` 按治理模板补齐系统/编辑器、Python 环境/缓存、临时/大文件与敏感样例忽略层（A-06）
-- 回执：`audit/review-1214/AUDIT-RECEIPT.md`（自审，不替代 L2）
+- 回执：[audit/review-1214/AUDIT-RECEIPT.md](./audit/review-1214/AUDIT-RECEIPT.md)（自审，不替代 L2）
 
 ## 未发布（review-1213 未闭环收尾，2026-12-14）
 
