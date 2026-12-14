@@ -269,8 +269,9 @@ class TestDetectEncoding:
     def test_utf8_bom(self, tmp_path):
         f = tmp_path / "bom.txt"
         f.write_bytes(b'\xef\xbb\xbf' + "你好".encode("utf-8"))
-        enc = _detect_file_encoding(str(f))
-        assert enc == "utf-8"
+        assert _detect_file_encoding(str(f)) == "utf-8-sig"
+        with open(str(f), encoding="utf-8-sig") as fh:
+            assert fh.read() == "你好"
 
     def test_gbk_fallback(self, tmp_path):
         # GBK bytes: utf-8 fails, gb18030/gbk candidate wins by CJK ratio
@@ -586,6 +587,23 @@ class TestEndToEnd:
         # empty output: no header line, consistent with normal output format
         assert out.read_text(encoding="utf-8") == ""
 
+    def test_utf8_bom_input_stripped(self, tmp_path):
+        from dict_seg.pipeline import run_pipeline
+
+        f = tmp_path / "bom.txt"
+        f.write_bytes(b"\xef\xbb\xbf"
+                      + "北京\t清华\n北京\t大学\n".encode("utf-8"))
+        out = tmp_path / "out.txt"
+        run_pipeline(str(f), output_path=str(out), pre_seg=True,
+                     min_freq=1, force=True, workers=1)
+        data = out.read_bytes()
+        assert not data.startswith(b"\xef\xbb\xbf")
+        lines = data.decode("utf-8").strip().split("\n")
+        rows = [line.split("\t") for line in lines]
+        assert all("\ufeff" not in cell for row in rows for cell in row)
+        counts = {row[0]: int(row[1]) for row in rows}
+        assert counts == {"北京": 2, "清华": 1, "大学": 1}
+
     def test_multi_batch_backpressure(self, tmp_path, monkeypatch):
         from dict_seg import pipeline as pl
 
@@ -732,6 +750,30 @@ class TestMergeWordfreq:
                                       min_freq=1, force=True)
         assert result == str(out)
         assert out.exists()
+
+    def test_merge_bom_input_stripped(self, tmp_path):
+        from dict_seg.pipeline import merge_wordfreq_files
+
+        d = tmp_path / "freqs"
+        d.mkdir()
+        (d / "a_wordfreq.txt").write_bytes(
+            b"\xef\xbb\xbf" + "北京\t3\n大学\t1\n".encode("utf-8"))
+        out = d / "merged_out.txt"
+        merge_wordfreq_files(str(d), output_path=str(out),
+                             min_freq=1, force=True)
+        data = out.read_bytes()
+        assert not data.startswith(b"\xef\xbb\xbf")
+        rows = [line.split("\t")
+                for line in data.decode("utf-8").strip().split("\n")]
+        assert {row[0]: int(row[1]) for row in rows} == {"北京": 3, "大学": 1}
+
+    def test_merge_rejects_file_input(self, tmp_path):
+        from dict_seg.pipeline import merge_wordfreq_files
+
+        p = tmp_path / "a_wordfreq.txt"
+        p.write_text("品牌\t5\n", encoding="utf-8")
+        with pytest.raises(NotADirectoryError):
+            merge_wordfreq_files(str(p))
 
 
 class TestStripHtmlPosIntegration:
@@ -925,6 +967,25 @@ class TestCLI:
         result = runner.invoke(merge, ["--version"])
         assert result.exit_code == 0
         assert __version__ in result.output
+
+    def test_merge_cli_dir(self, tmp_path):
+        d = tmp_path / "freqs"
+        d.mkdir()
+        (d / "a_wordfreq.txt").write_text("品牌\t5\n", encoding="utf-8")
+        out = tmp_path / "merged_out.txt"
+        runner = CliRunner()
+        result = runner.invoke(merge, [
+            str(d), "-o", str(out), "--min-freq", "1", "--force",
+        ])
+        assert result.exit_code == 0
+        assert "品牌" in out.read_text(encoding="utf-8")
+
+    def test_merge_cli_rejects_file_input(self, tmp_path):
+        p = tmp_path / "a_wordfreq.txt"
+        p.write_text("品牌\t5\n", encoding="utf-8")
+        runner = CliRunner()
+        result = runner.invoke(merge, [str(p)])
+        assert result.exit_code == 2
 
     def test_python_m_entry(self):
         import dict_seg

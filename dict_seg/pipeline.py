@@ -205,6 +205,10 @@ def _detect_file_encoding(filepath: str) -> str:
     with open(filepath, "rb") as f:
         sample = f.read(64 * 1024)
 
+    # UTF-8 BOM 是 UTF-8 签名而非正文；按 utf-8-sig 读取时自动剥离
+    if sample.startswith(b"\xef\xbb\xbf"):
+        return "utf-8-sig"
+
     try:
         text = sample.decode("utf-8")
         if "\ufffd" not in text:
@@ -668,6 +672,8 @@ def merge_wordfreq_files(
     'merged*') from input_path, then concatenates, sorts, merges
     same-word counts, filters, and outputs one combined frequency file.
     """
+    if os.path.exists(input_path) and not os.path.isdir(input_path):
+        raise NotADirectoryError(f"Input must be a directory: {input_path}")
     txt_files = _collect_files(input_path)
     txt_files = [f for f in txt_files
                  if "wordfreq" in os.path.basename(f)
@@ -702,6 +708,9 @@ def merge_wordfreq_files(
         with open(merged_unsorted, "wb") as out:
             for tp in txt_files:
                 with open(tp, "rb") as f:
+                    head = f.read(3)
+                    if head != b"\xef\xbb\xbf":
+                        out.write(head)
                     shutil.copyfileobj(f, out)
 
         sort_env = {**os.environ, "LC_ALL": "C"}

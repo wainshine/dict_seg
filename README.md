@@ -45,7 +45,7 @@ POS 标签使用 jieba 的 ictclas 兼容标记集（n=名词, v=动词, r=代�
 
 自动生成的输出文件名带日期：分词为 `{stem}_{YYYYMMDD}_wordfreq.txt`（POS 模式 `{stem}_{YYYYMMDD}_pos_wordfreq.txt`），合并为 `merged_{YYYYMMDD}_wordfreq.txt`。
 
-文件夹分词时自动排除文件名含 `wordfreq` 的文件（含默认命名的 `merged_*_wordfreq.txt`），避免循环处理。注意：排除只认 `wordfreq` 字样；`merged*` 排除仅存在于 dict-seg-merge（它不收集已合并文件），自定义 `-o` 输出名若不含 `wordfreq`，重跑目录前请自行移出。
+文件夹分词时自动排除文件名含 `wordfreq` 的文件（含默认命名的 `merged_*_wordfreq.txt`），避免循环处理。注意：分词排除只认 `wordfreq` 字样；dict-seg-merge 只收集文件名含 `wordfreq` 且不含 `merged` 的文件（默认合并输出 `merged_*` 不参与再合并）；自定义 `-o` 输出名若不含 `wordfreq`，重跑目录前请自行移出。
 
 ## CLI 参数
 
@@ -83,7 +83,7 @@ dict-seg-merge [OPTIONS] INPUT_DIR
 
 三阶段流水线：
 
-1. **文件准备** — 递归收集、编码检测（UTF-8→GB18030→GBK→Big5→charset_normalizer 64KB 采样）、单行/超长行文件检测（平均行 >64KB 触发拆分）。编码检测或读取失败时自动跳过损坏文件。开始前检查临时盘可用空间，不足时打 WARNING
+1. **文件准备** — 递归收集、编码检测（UTF-8（含 BOM 自动剥离）→GB18030→GBK→Big5→charset_normalizer 64KB 采样）、单行/超长行文件检测（平均行 >64KB 触发拆分）。编码检测或读取失败时自动跳过损坏文件。开始前检查临时盘可用空间，不足时打 WARNING
 2. **并行分词+计数** — 5000 行/chunk、2M 字符上限/chunk，10 chunk/batch 写入临时输入文件，Pool 多进程并行（macOS 用 `spawn` context 避免死锁，不污染全局状态）。worker 只接收输入/输出文件路径，无大对象 IPC 序列化。用户词典通过 Pool initializer 每 worker 进程只加载一次。超长行自动切 200K 字符子块。四种模式：jieba 分词、预分词计数、预分词词性标注。每个 batch 带超时保护（默认 600s，`--worker-timeout` 可调）。超长行文件先拆分为 500MB 子文件再走正常流水线
 3. **归并+输出** — 拼接 temp 文件 → 系统 sort（带进度监控）→ 单遍合并同词（同时做中文过滤 + 频次过滤 + 非整数容错）→ 按频降序输出
 
@@ -105,7 +105,7 @@ dict_seg/
 ├── CONTRACTS.md      # 对外契约（TSV 输出/不变量/失败模式/超时）
 ├── CHANGELOG.md      # 版本历史
 ├── HANDOVER.md       # 代际会话交接（状态/待办/决策与坑/验证/下一步）
-├── audit/            # 审计回执：r01（W1）、review-1213（本轮自审）
+├── audit/            # 审计回执：r01（W1）、review-1213、review-1214（自审）
 ├── scripts/
 │   └── check.sh      # 本地门禁（pytest 全量）
 ├── dict_seg/
@@ -143,6 +143,8 @@ counter = cut_and_count_pos(["我来到北京清华大学"])
 counter = count_presegmented(["品牌\t颜色\t材质"])                  # tab 分隔 token 计数
 counter = count_presegmented_pos(["品牌\t颜色\t材质"])              # 词典查找词性
 ```
+
+> **macOS 脚本调用注意**：`run_pipeline()` 在 macOS 使用 `spawn` 多进程；脚本中调用请置于 `if __name__ == "__main__":` 保护下（Python multiprocessing 要求），否则子进程会重复导入主模块并报 `RuntimeError`。`merge_wordfreq_files()` 不启进程池，不受此限制；REPL/管道输入无法定位主模块，建议写入脚本运行。
 
 ## 配置常量
 

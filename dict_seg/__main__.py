@@ -72,7 +72,8 @@ def main(
 
 
 @click.command(context_settings={"show_default": True})
-@click.argument("input_path", type=click.Path(exists=True, readable=True))
+@click.argument("input_path",
+                type=click.Path(exists=True, file_okay=False, readable=True))
 @click.option("--output", "-o", default=None,
               help="Output file path (auto-generated if omitted).")
 @click.option("--mem", "-m", default=DEFAULT_MEM_MB,

@@ -2,6 +2,15 @@
 
 dict-seg 版本历史。版本号唯一源：`pyproject.toml`；`dict_seg/__init__.py::__version__` 为发版时同步的副本（测试断言引用副本防漂移）。
 
+## 未发布（review-1214 自审，2026-12-14）
+
+- 修复 UTF-8 BOM 输入（A-01）：编码检测返回 `utf-8-sig` 并在读取时剥离 BOM；`merge_wordfreq_files` 跳过输入 BOM，避免输出带 BOM、首词重复（新增 2 个回归）
+- `dict-seg-merge` 输入校验（A-02）：CLI 参数 `file_okay=False`（文件输入 exit 2），API 抛 `NotADirectoryError`（新增 2 个回归）
+- README/CONTRACTS 同步：Python API 的 macOS `spawn` 主模块保护说明、BOM 行为、merge 输入失败模式（A-01~A-03）
+- 文档轮次对齐（A-04/A-05）：README audit 行与 `merged` 排除描述；HANDOVER `audit-round=3`/`audit-baseline=ed00f67`；AGENTS Git 规则覆盖 review-1214 并补 D-031 证据内嵌规则
+- `.gitignore` 按治理模板补齐系统/编辑器、Python 环境/缓存、临时/大文件与敏感样例忽略层（A-06）
+- 回执：`audit/review-1214/AUDIT-RECEIPT.md`（自审，不替代 L2）
+
 ## 未发布（review-1213 未闭环收尾，2026-12-14）
 
 - 修复纯 Big5 编码误判：UTF-8 容错分支同时看替换率与 CJK 占比，纯 Big5 回退到 big5（A-06；新增 `test_big5_fallback` 与 UTF-8 坏字节回归）

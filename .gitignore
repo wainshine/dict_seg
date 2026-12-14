@@ -1,12 +1,31 @@
+# ---------- Python 与虚拟环境 ----------
 __pycache__/
 *.pyc
 *.pyo
-.DS_Store
 *.egg-info/
 dist/
 build/
 *.egg
 .eggs/
+.venv/
+venv/
+env/
+.venv*/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+
+# ---------- 系统与编辑器 ----------
+.DS_Store
+._*
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
 
 # ---------- 凭据与隐私（最高优先级；SEC-01/SEC-06） ----------
 # 凭据/真实个人隐私数据永不入 git；本仓当前无凭据需求，预置规则防误提交。
@@ -28,15 +47,29 @@ sign_auth.json
 auth.json
 config.local.*
 *.local.json
+# 敏感数据样例：真实个人信息永不入库
+*隐私*
+*personal*
+*身份证*
+*手机号*
 
 # ---------- 数据与产物（GIT-01/GIT-02） ----------
 # 语料与词频产物可重建，不入 git（见 CONTRACTS.md §2）。
 data/
 datasets/
+inputs/
 outputs/
 output/
+runs/
+results/
+artifacts/
 *_wordfreq.txt
 *.pkl
+*.npy
+*.npz
+*.parquet
+*.feather
+*.h5
 *.sqlite
 *.db
 *.log
@@ -53,8 +86,28 @@ weights/
 *.zip
 *.tar.gz
 *.tgz
+*.whl
+release/
+out/
+
+# ---------- 大文件（>10 MB 先问；GIT-01） ----------
+*.pdf
+*.psd
+*.ai
+*.mov
+*.mp4
+*.mp3
+*.wav
+*.iso
 
 # ---------- 缓存与临时文件 ----------
 .pytest_cache/
+.cache/
 .tmp/
 tmp/
+temp/
+*.tmp
+*.bak
+*.orig
+*.rej
+*.pid
