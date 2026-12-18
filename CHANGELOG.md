@@ -7,6 +7,15 @@ dict-seg 版本历史。版本号唯一源：`pyproject.toml`；`dict_seg/__init
 - 目录输入重跑防自吞（A-01）：`run_pipeline` 与 `merge_wordfreq_files` 收集输入时按 realpath 排除本次 `-o` 输出文件自身；自定义输出位于输入目录时不再把上次输出当输入导致词频翻倍（新增 2 个回归）
 - 预分词 text API（A-02）：`count_presegmented_text` / `count_presegmented_text_pos` 按行切分，多行文本中换行不再并入 token；与行式 API 行为一致（新增 2 个回归）
 - 包根导出（A-03）：`cut_and_count_text` / `cut_and_count_text_pos` 加入 `dict_seg.__init__` 与 `__all__`，README Python API 补示例（新增 1 个导出回归）
+- UTF-8 采样边界（A-06）：64KiB 采样末尾截断多字节字符时改用增量解码容忍，合法 UTF-8 不再被误判为 `cp037` 并输出空文件
+- merge 文件边界（A-07）：拼接前若上一文件未以换行结尾则补 `\n`，无尾换行的词频文件不再与下一文件粘连丢记录
+- 超大文件同名隔离（A-08）：每个 huge file 使用独立 split 子目录，递归目录下同名文件不再互相覆盖分片
+- merge 输入编码（A-09）：按 `_detect_file_encoding` 解码为 UTF-8，GBK 词频文件不再产出乱码/丢失；原 GBK 回归补内容断言
+- sort 临时目录与 GNU 识别（A-10）：两处 sort 子进程 `TMPDIR` 指向本轮临时目录；GNU sort 按 `--version` 识别，Linux 上 `--mem`/`--workers` 生效
+- 显式单文件输入（A-11）：仅目录输入时按 `wordfreq` 文件名排除，显式单文件不再被静默丢弃
+- merge 收集范围（A-12）：按文件名收集 wordfreq，不再受文本扩展名白名单限制（补 `.tsv` 回归）
+- CLI 数值校验（A-13）：`--mem`/`--workers`/`--worker-timeout` ≥1、`--min-freq` ≥0，越界由 click exit 2
+- 进度流口径（A-14）：CONTRACTS 改为 tqdm 分段进度写 stderr，汇总/告警写 stdout
 - 最终 drain 超时异常路径补 `pbar.close()`，对齐 CONTRACTS §6「关闭进度条」（A-05）
 - README/CONTRACTS/AGENTS/HANDOVER 轮次与快照对齐（A-04）；回执：[audit/review-1218/AUDIT-RECEIPT.md](./audit/review-1218/AUDIT-RECEIPT.md)（自审，不替代 L2）
 

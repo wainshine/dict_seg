@@ -318,6 +318,13 @@ class TestDetectEncoding:
                       + bytes([0xFF]))
         assert _detect_file_encoding(str(f)) == "utf-8"
 
+    def test_utf8_truncated_at_sample_boundary(self, tmp_path):
+        # 64KiB 采样恰好截断“文”的首字节：仍是合法 UTF-8，不能误判 cp037
+        f = tmp_path / "utf8-boundary.txt"
+        f.write_bytes(b"A" * 65535 + "文\n".encode("utf-8")
+                      + "品牌\n".encode("utf-8"))
+        assert _detect_file_encoding(str(f)) == "utf-8"
+
 
 class TestIsSingleLineFile:
     def test_small_file(self, tmp_path):
@@ -584,6 +591,36 @@ class TestEndToEnd:
                      force=True)
         assert counts() == first
 
+    def test_explicit_wordfreq_file_is_processed(self, tmp_path):
+        from dict_seg.pipeline import run_pipeline
+
+        f = tmp_path / "wordfreq_corpus.txt"
+        f.write_text("品牌\t颜色\n品牌\t材质\n", encoding="utf-8")
+        out = tmp_path / "out.txt"
+        run_pipeline(str(f), output_path=str(out), pre_seg=True, workers=1,
+                     min_freq=1, force=True)
+        content = out.read_text(encoding="utf-8")
+        assert "品牌" in content
+        assert "颜色" in content
+        assert "材质" in content
+
+    def test_huge_files_same_basename_isolated(self, tmp_path, monkeypatch):
+        from dict_seg import pipeline as pl
+
+        d = tmp_path / "corpus"
+        (d / "a").mkdir(parents=True)
+        (d / "b").mkdir()
+        (d / "a" / "part.txt").write_text("甲 甲\n" * 10, encoding="utf-8")
+        (d / "b" / "part.txt").write_text("乙 乙\n" * 10, encoding="utf-8")
+        monkeypatch.setattr(pl, "_is_single_line_file", lambda p: True)
+        out = tmp_path / "out.txt"
+        pl.run_pipeline(str(d), output_path=str(out), min_freq=1, force=True,
+                        workers=1)
+        rows = {w: int(f) for w, f in
+                (line.split("\t") for line in
+                 out.read_text(encoding="utf-8").strip().split("\n"))}
+        assert rows == {"甲": 20, "乙": 20}
+
     def test_custom_temp_dir(self, tmp_path):
         from dict_seg.pipeline import run_pipeline
 
@@ -777,8 +814,7 @@ class TestMergeWordfreq:
         assert merge_wordfreq_files(str(d)) == ""
 
     def test_merge_gbk_file_no_crash(self, tmp_path):
-        # Non-UTF-8 (GBK) wordfreq input: must not raise UnicodeDecodeError.
-        # Mojibake words get filtered by _has_chinese; the point is survival.
+        # Non-UTF-8 (GBK) wordfreq input is detected and decoded, not mojibake.
         from dict_seg.pipeline import merge_wordfreq_files
 
         d = tmp_path / "freqs"
@@ -790,6 +826,34 @@ class TestMergeWordfreq:
                                       min_freq=1, force=True)
         assert result == str(out)
         assert out.exists()
+        rows = dict(line.split("\t") for line in
+                    out.read_text(encoding="utf-8").strip().split("\n"))
+        assert rows == {"品牌": "5", "颜色": "3"}
+
+    def test_merge_adds_missing_trailing_newline(self, tmp_path):
+        from dict_seg.pipeline import merge_wordfreq_files
+
+        d = tmp_path / "freqs"
+        d.mkdir()
+        (d / "a_wordfreq.txt").write_text("品牌\t5", encoding="utf-8")
+        (d / "b_wordfreq.txt").write_text("颜色\t3\n", encoding="utf-8")
+        out = d / "merged_out.txt"
+        merge_wordfreq_files(str(d), output_path=str(out), min_freq=1,
+                             force=True)
+        rows = dict(line.split("\t") for line in
+                    out.read_text(encoding="utf-8").strip().split("\n"))
+        assert rows == {"品牌": "5", "颜色": "3"}
+
+    def test_merge_accepts_non_whitelisted_extension(self, tmp_path):
+        from dict_seg.pipeline import merge_wordfreq_files
+
+        d = tmp_path / "freqs"
+        d.mkdir()
+        (d / "a_wordfreq.tsv").write_text("品牌\t5\n", encoding="utf-8")
+        out = d / "merged_out.tsv"
+        merge_wordfreq_files(str(d), output_path=str(out), min_freq=1,
+                             force=True)
+        assert out.read_text(encoding="utf-8") == "品牌\t5\n"
 
     def test_merge_bom_input_stripped(self, tmp_path):
         from dict_seg.pipeline import merge_wordfreq_files
@@ -905,6 +969,30 @@ class TestSortByFreqFinal:
                 _sort_by_freq_final("in.txt", "out.txt", False, 64, 1)
         finally:
             pipeline._running_sorts.clear()
+
+    def test_final_sort_uses_tmp_dir(self, monkeypatch, tmp_path):
+        import dict_seg.pipeline as pipeline
+
+        captured = {}
+
+        class FakeProc:
+            returncode = 0
+
+            def communicate(self, timeout=None):
+                return (b"", b"")
+
+        def fake_popen(*args, **kwargs):
+            captured.update(kwargs)
+            return FakeProc()
+
+        monkeypatch.setattr(pipeline.subprocess, "Popen", fake_popen)
+        pipeline._running_sorts.clear()
+        try:
+            _sort_by_freq_final("in.txt", "out.txt", False, 64, 1,
+                                str(tmp_path))
+        finally:
+            pipeline._running_sorts.clear()
+        assert captured["env"]["TMPDIR"] == str(tmp_path)
 
 
 class TestSegmentWorker:
@@ -1042,6 +1130,14 @@ class TestCLI:
         runner = CliRunner()
         result = runner.invoke(merge, [str(p)])
         assert result.exit_code == 2
+
+    def test_cli_rejects_nonpositive_workers(self, tmp_path):
+        p = tmp_path / "corpus.txt"
+        p.write_text("测试\n", encoding="utf-8")
+        runner = CliRunner()
+        result = runner.invoke(main, [str(p), "--workers", "0"])
+        assert result.exit_code == 2
+        assert "--workers" in result.output
 
     def test_python_m_entry(self):
         import dict_seg

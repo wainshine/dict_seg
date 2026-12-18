@@ -1,5 +1,6 @@
 import collections
 import collections.abc
+import codecs
 import os
 import re
 import shutil
@@ -22,7 +23,20 @@ from .segment import cut_and_count, cut_and_count_pos
 from .segment import count_presegmented, count_presegmented_pos
 
 _SORT_BIN = "gsort" if shutil.which("gsort") else "sort"
-_SORT_IS_GNU = _SORT_BIN == "gsort"
+
+
+def _is_gnu_sort(binary: str) -> bool:
+    if binary == "gsort":
+        return True
+    try:
+        version = subprocess.run([binary, "--version"],
+                                 capture_output=True, text=True, timeout=5)
+        return "GNU" in (version.stdout or "")
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+_SORT_IS_GNU = _is_gnu_sort(_SORT_BIN)
 _CHINESE_RE = re.compile(r"[\u4E00-\u9FFF]")
 
 _running_sorts: list[subprocess.Popen] = []
@@ -121,15 +135,19 @@ def _monitor_sort_progress(p: subprocess.Popen, output_path: str,
 
 
 def _sort_by_freq_final(input_path: str, output_path: str, use_pos: bool,
-                        mem_mb: int, workers: int) -> None:
+                        mem_mb: int, workers: int,
+                        tmp_dir: str | None = None) -> None:
     print("  Sorting by frequency descending...")
     sort_key = "-k2,2" if not use_pos else "-k3,3"
+    sort_env = {**os.environ, "LC_ALL": "C"}
+    if tmp_dir:
+        sort_env["TMPDIR"] = tmp_dir
     p = subprocess.Popen(
         _make_sort_cmd(mem_mb, workers,
                        "-t", "\t", sort_key, "-nr",
                        "-o", output_path, input_path),
         stderr=subprocess.PIPE, text=True,
-        env={**os.environ, "LC_ALL": "C"},
+        env=sort_env,
     )
     _running_sorts.append(p)
     _, stderr = p.communicate()
@@ -171,7 +189,8 @@ def _segment_worker(args: tuple[str, str, bool, bool, bool]) -> None:
 
 # ── File collection ──────────────────────────────────────────────
 
-def _collect_files(path: str) -> list[str]:
+def _collect_files(path: str,
+                   extensions: set[str] | None = TEXT_EXTENSIONS) -> list[str]:
     if os.path.isfile(path):
         return [path]
     if os.path.isdir(path):
@@ -179,7 +198,7 @@ def _collect_files(path: str) -> list[str]:
         for root, _dirs, files in os.walk(path):
             for f in files:
                 ext = os.path.splitext(f)[1].lower()
-                if ext in TEXT_EXTENSIONS:
+                if extensions is None or ext in extensions:
                     result.append(os.path.join(root, f))
         return sorted(result)
     raise FileNotFoundError(f"Path not found: {path}")
@@ -210,7 +229,9 @@ def _detect_file_encoding(filepath: str) -> str:
         return "utf-8-sig"
 
     try:
-        text = sample.decode("utf-8")
+        # 采样可能截断末尾多字节字符；final=False 只判真实非法字节
+        text = codecs.getincrementaldecoder("utf-8")().decode(
+            sample, final=False)
         if "\ufffd" not in text:
             return "utf-8"
     except UnicodeDecodeError:
@@ -343,6 +364,26 @@ def _concat_temp_files(paths: list[str], output_path: str) -> None:
             os.remove(tp)
 
 
+def _concat_wordfreq_files(paths: list[str], output_path: str) -> None:
+    """Concatenate wordfreq inputs as UTF-8 with clean line boundaries."""
+    with open(output_path, "wb") as out:
+        ended_with_newline = True
+        for path in paths:
+            try:
+                enc = _detect_file_encoding(path)
+                with open(path, "r", encoding=enc, errors="replace",
+                          newline="") as fin:
+                    chunk = fin.read(BYTE_BUF)
+                    if chunk and not ended_with_newline:
+                        out.write(b"\n")
+                    while chunk:
+                        out.write(chunk.encode("utf-8"))
+                        ended_with_newline = chunk.endswith("\n")
+                        chunk = fin.read(BYTE_BUF)
+            except Exception:
+                print(f"  WARNING: Cannot read {path}, skipping.")
+
+
 def _has_chinese(word: str) -> bool:
     return _CHINESE_RE.search(word) is not None
 
@@ -448,8 +489,9 @@ def run_pipeline(
         strip_html = False
     txt_files = _collect_files(input_path)
     # Exclude existing wordfreq output so it doesn't feed back in
-    txt_files = [f for f in txt_files
-                 if "wordfreq" not in os.path.basename(f)]
+    if os.path.isdir(input_path):
+        txt_files = [f for f in txt_files
+                     if "wordfreq" not in os.path.basename(f)]
     # A custom -o inside the input directory must not be re-ingested on rerun
     if output_path is not None and os.path.isdir(input_path):
         out_real = os.path.realpath(output_path)
@@ -481,9 +523,9 @@ def run_pipeline(
         normal_files = [f for f in txt_files if f not in huge_files]
 
         if huge_files:
-            split_dir = os.path.join(tmpdir, "split")
-            os.makedirs(split_dir, exist_ok=True)
-            for hf in huge_files:
+            for idx, hf in enumerate(huge_files):
+                split_dir = os.path.join(tmpdir, "split", f"{idx:04d}")
+                os.makedirs(split_dir, exist_ok=True)
                 print(f"  Splitting: {os.path.basename(hf)} "
                       f"({os.path.getsize(hf) / 1e9:.1f} GB) into 500MB chunks...")
                 chunks = _split_file_to_dir(hf, split_dir)
@@ -618,7 +660,7 @@ def run_pipeline(
         print(f"  Intermediate data: {total_intermediate / 1e9:.2f} GB")
 
         print(f"  Sorting by word (mem={mem_mb}M, workers={workers})...")
-        sort_env = {**os.environ, "LC_ALL": "C"}
+        sort_env = {**os.environ, "LC_ALL": "C", "TMPDIR": tmpdir}
         p = subprocess.Popen(
             _make_sort_cmd(mem_mb, workers,
                            "-t", "\t", "-k1,1",
@@ -650,7 +692,7 @@ def run_pipeline(
         print(f"  Unique words after merge: {word_count}")
 
         _sort_by_freq_final(merged_unsorted2, output_path, use_pos,
-                            mem_mb, workers)
+                            mem_mb, workers, tmpdir)
 
         print(f"Done: {output_path}")
         return output_path
@@ -680,7 +722,7 @@ def merge_wordfreq_files(
     """
     if os.path.exists(input_path) and not os.path.isdir(input_path):
         raise NotADirectoryError(f"Input must be a directory: {input_path}")
-    txt_files = _collect_files(input_path)
+    txt_files = _collect_files(input_path, extensions=None)
     txt_files = [f for f in txt_files
                  if "wordfreq" in os.path.basename(f)
                  and "merged" not in os.path.basename(f)]
@@ -716,15 +758,9 @@ def merge_wordfreq_files(
     try:
         merged_unsorted = os.path.join(tmpdir, "merged_unsorted.txt")
         print(f"  Concatenating {len(txt_files)} wordfreq files...")
-        with open(merged_unsorted, "wb") as out:
-            for tp in txt_files:
-                with open(tp, "rb") as f:
-                    head = f.read(3)
-                    if head != b"\xef\xbb\xbf":
-                        out.write(head)
-                    shutil.copyfileobj(f, out)
+        _concat_wordfreq_files(txt_files, merged_unsorted)
 
-        sort_env = {**os.environ, "LC_ALL": "C"}
+        sort_env = {**os.environ, "LC_ALL": "C", "TMPDIR": tmpdir}
         p = subprocess.Popen(
             _make_sort_cmd(mem_mb, workers,
                            "-t", "\t", "-k1,1",
@@ -756,7 +792,7 @@ def merge_wordfreq_files(
         print(f"  Unique words after merge: {word_count}")
 
         _sort_by_freq_final(merged_unsorted2, output_path, use_pos,
-                            mem_mb, workers)
+                            mem_mb, workers, tmpdir)
 
         print(f"Done: {output_path}")
         return output_path

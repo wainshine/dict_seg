@@ -10,10 +10,13 @@ from .pipeline import run_pipeline, merge_wordfreq_files
 @click.option("--output", "-o", default=None,
               help="Output file path (auto-generated if omitted).")
 @click.option("--mem", "-m", default=DEFAULT_MEM_MB,
+              type=click.IntRange(min=1),
               help="Memory budget in MB for external sort.")
 @click.option("--workers", "-w", default=WORKERS,
+              type=click.IntRange(min=1),
               help="Number of worker processes.")
 @click.option("--min-freq", default=MIN_FREQ,
+              type=click.IntRange(min=0),
               help="Minimum frequency threshold for output.")
 @click.option("--pos", is_flag=True, default=False,
               help="Enable POS tagging (output word\\tpos\\tfreq).")
@@ -29,6 +32,7 @@ from .pipeline import run_pipeline, merge_wordfreq_files
               help="Directory for temporary intermediate files "
                    "(default: system temp).")
 @click.option("--worker-timeout", default=WORKER_TIMEOUT_S,
+              type=click.IntRange(min=1),
               help="Per-batch worker timeout in seconds.")
 @click.version_option(version=__version__, prog_name="dict-seg")
 def main(
@@ -77,10 +81,13 @@ def main(
 @click.option("--output", "-o", default=None,
               help="Output file path (auto-generated if omitted).")
 @click.option("--mem", "-m", default=DEFAULT_MEM_MB,
+              type=click.IntRange(min=1),
               help="Memory budget in MB for external sort.")
 @click.option("--workers", "-w", default=WORKERS,
+              type=click.IntRange(min=1),
               help="Number of worker processes.")
 @click.option("--min-freq", default=MIN_FREQ,
+              type=click.IntRange(min=0),
               help="Minimum frequency threshold for output.")
 @click.option("--pos", is_flag=True, default=False,
               help="Input files have POS column (word\\tpos\\tfreq).")

@@ -45,7 +45,7 @@ POS 标签使用 jieba 的 ictclas 兼容标记集（n=名词, v=动词, r=代�
 
 自动生成的输出文件名带日期：分词为 `{stem}_{YYYYMMDD}_wordfreq.txt`（POS 模式 `{stem}_{YYYYMMDD}_pos_wordfreq.txt`），合并为 `merged_{YYYYMMDD}_wordfreq.txt`。
 
-文件夹分词时自动排除文件名含 `wordfreq` 的文件（含默认命名的 `merged_*_wordfreq.txt`），并排除本次 `-o` 指定的输出文件自身，避免循环处理。注意：分词排除只认 `wordfreq` 字样；dict-seg-merge 只收集文件名含 `wordfreq` 且不含 `merged` 的文件（默认合并输出 `merged_*` 不参与再合并），同样排除本次 `-o` 输出文件自身；自定义 `-o` 位于输入目录时重跑不会把上次输出计入。
+文件夹分词时自动排除文件名含 `wordfreq` 的文件（含默认命名的 `merged_*_wordfreq.txt`），并排除本次 `-o` 指定的输出文件自身，避免循环处理；显式单文件输入不做此排除。注意：分词排除只认 `wordfreq` 字样；dict-seg-merge 只收集文件名含 `wordfreq` 且不含 `merged` 的文件（不限扩展名；默认合并输出 `merged_*` 不参与再合并），同样排除本次 `-o` 输出文件自身；自定义 `-o` 位于输入目录时重跑不会把上次输出计入。
 
 ## CLI 参数
 
