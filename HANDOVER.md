@@ -19,6 +19,7 @@
 | W1 提交 | `76295a3`（门禁/测试节）、`4136bff`（AGENTS/CONTRACTS/HANDOVER）；r01 回执提交以 `git log -1 -- audit/r01/AUDIT-RECEIPT.md` 为准 |
 | review-1213 提交 | 自审 `bdd2194`、收尾 `afab6cf`；回执提交以 `git log -1 -- audit/review-1213/AUDIT-RECEIPT.md` 为准 |
 | review-1214 提交 | 整改 `5c25646`；回执提交 `57d681f` |
+| review-1218 提交 | 整改 `2eedb88`、`4b2cbc0`；回执提交以 `git log -1 --format=%h -- audit/review-1218/AUDIT-RECEIPT.md` 为准（交付时等于 HEAD） |
 | 已知失败/报错 | 无新增失败；已知限制见 §3.2 |
 | 后台任务 | 无 |
 | 环境状态 | Python ≥3.10；依赖见 [pyproject.toml](./pyproject.toml)；`dict_seg` 以 editable 安装 |
@@ -79,13 +80,13 @@
 | 11 | **text API 包根导出不一致**：`cut_and_count_text(_pos)` 只在 `dict_seg.segment`，未进 `__init__`/`__all__`（CHANGELOG 称公开 API） | 已修复（2026-12-18，A-03）：包根导出并列入 README；新增 1 个回归 |
 | 12 | **UTF-8 64KiB 采样边界**：采样末尾恰好截断多字节字符时严格解码失败，ASCII 占优文件被 charset_normalizer 误判 `cp037`，输出空文件（exit 0） | 已修复（2026-12-18，A-06）：`codecs` 增量解码 `final=False`；新增 1 个边界回归 |
 | 13 | **merge 输入文件无尾换行**：直接字节拼接，上一文件末行与下一文件首行粘连成非法频次，整组记录丢失 | 已修复（2026-12-18，A-07）：`_concat_wordfreq_files` 按块读取，文件边界补 `\n`；新增 1 个回归 |
-| 14 | **递归目录同名 huge 文件分片覆盖**：`split_dir` 共用且按 basename 命名，后文件覆盖前文件导致词丢失/另一词翻倍 | 已修复（2026-12-18，A-08）：每个 huge file 用独立 `split/<idx>` 子目录；新增 1 个回归 |
+| 14 | **递归目录同名 huge 文件分片覆盖**：`split_dir` 共用且按 basename 命名，后文件覆盖前文件导致词丢失/另一词翻倍 | 已修复（2026-12-18，A-08）：每个 huge file 用独立序号子目录（`split/0000` 等）；新增 1 个回归 |
 | 15 | **GBK merge 输入乱码**：`errors="replace"` 解 UTF-8 后部分乱码词穿过中文过滤，原词丢失/输出垃圾 | 已修复（2026-12-18，A-09）：merge 逐文件走 `_detect_file_encoding` 转 UTF-8；GBK 回归补内容断言 |
 | 16 | **sort 不受 `--temp-dir` 约束 / Linux GNU sort 未识别**：sort 子进程沿用父 `TMPDIR`；`_SORT_IS_GNU` 只看是否名为 `gsort`，Linux 的 GNU `sort` 丢 `--mem`/`--workers` | 已修复（2026-12-18，A-10）：两处 sort `TMPDIR` 指向本轮 tmpdir（含 `_sort_by_freq_final`）；`--version` 识别 GNU；新增 TMPDIR 回归 |
 | 17 | **显式单文件含 `wordfreq` 被静默排除**：README 写「文件夹分词时」，实现却对单文件也过滤，输出 `Found 0` 空文件 exit 0 | 已修复（2026-12-18，A-11）：目录输入才按 `wordfreq` 排除；新增 1 个回归 |
 | 18 | **merge 扩展名白名单**：README/函数文档称按文件名收集，实际经 `_collect_files` 只收 `TEXT_EXTENSIONS`，`.tsv` 被忽略 | 已修复（2026-12-18，A-12）：merge 传 `extensions=None` 收集全部文件后按名过滤；新增 1 个回归 |
 | 19 | **非正 CLI 数值**：`--workers 0` 等触发运行期 traceback exit 1，违反「2 参数错误（click）」 | 已修复（2026-12-18，A-13）：Click `IntRange`（mem/workers/worker-timeout ≥1、min-freq ≥0）；新增 1 个回归 |
-| 20 | **进度流与契约不符**：CONTRACTS 写进度/告警 stdout，但 tqdm 分段进度默认 stderr | 已修复（2026-12-18，A-14）：契约改为 tqdm 分段进度 stderr、汇总/告警 stdout（代码保持现状） |
+| 20 | **进度流与契约不符**：CONTRACTS 写进度/告警 stdout，但 tqdm 分段进度默认 stderr | 已修复（2026-12-18，A-14）：`CONTRACTS.md:76` 改为 tqdm 分段进度 stderr、汇总/告警 stdout（代码保持现状） |
 
 ### 3.3 后代注意事项
 
