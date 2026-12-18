@@ -450,6 +450,11 @@ def run_pipeline(
     # Exclude existing wordfreq output so it doesn't feed back in
     txt_files = [f for f in txt_files
                  if "wordfreq" not in os.path.basename(f)]
+    # A custom -o inside the input directory must not be re-ingested on rerun
+    if output_path is not None and os.path.isdir(input_path):
+        out_real = os.path.realpath(output_path)
+        txt_files = [f for f in txt_files
+                     if os.path.realpath(f) != out_real]
     total_size = sum(os.path.getsize(fp) for fp in txt_files)
     print(f"Found {len(txt_files)} text file(s) "
           f"({total_size / 1e9:.1f} GB)")
@@ -591,6 +596,7 @@ def run_pipeline(
                     try:
                         fut.get(timeout=worker_timeout)
                     except Exception:
+                        pbar.close()
                         pool.terminate()
                         raise
                     pbar.update(n)
@@ -678,6 +684,11 @@ def merge_wordfreq_files(
     txt_files = [f for f in txt_files
                  if "wordfreq" in os.path.basename(f)
                  and "merged" not in os.path.basename(f)]
+    # A custom -o containing 'wordfreq' would otherwise be merged into itself
+    if output_path is not None:
+        out_real = os.path.realpath(output_path)
+        txt_files = [f for f in txt_files
+                     if os.path.realpath(f) != out_real]
     if not txt_files:
         print("  No wordfreq files found.")
         return output_path or ""

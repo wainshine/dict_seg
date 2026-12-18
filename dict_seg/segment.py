@@ -81,12 +81,7 @@ def count_presegmented(lines: list[str]) -> collections.Counter:
 
 
 def count_presegmented_text(text: str) -> collections.Counter:
-    counter: collections.Counter = collections.Counter()
-    for token in text.split("\t"):
-        w = token.strip()
-        if w and not _is_garbage(w):
-            counter[w] += 1
-    return counter
+    return count_presegmented(text.splitlines())
 
 
 def count_presegmented_pos(lines: list[str]) -> collections.Counter:
@@ -103,12 +98,4 @@ def count_presegmented_pos(lines: list[str]) -> collections.Counter:
 
 
 def count_presegmented_text_pos(text: str) -> collections.Counter:
-    counter: collections.Counter = collections.Counter()
-    pos_dict = pseg.dt.word_tag_tab
-    for token in text.split("\t"):
-        w = token.strip()
-        if not w or _is_garbage(w):
-            continue
-        pos = pos_dict.get(w, 'x')
-        counter[(w, pos)] += 1
-    return counter
+    return count_presegmented_pos(text.splitlines())

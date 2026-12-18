@@ -189,6 +189,10 @@ class TestCountPresegmentedText:
         assert "35190107271" not in counter
         assert counter["品牌"] == 1
 
+    def test_multiline_text_splits_lines(self):
+        counter = count_presegmented_text("品牌\t颜色\n材质\t品牌")
+        assert counter == {"品牌": 2, "颜色": 1, "材质": 1}
+
 
 class TestCountPresegmentedTextPos:
     def test_basic(self):
@@ -201,6 +205,21 @@ class TestCountPresegmentedTextPos:
         key = list(counter.keys())[0]
         assert key[0] == "abcd1234xyz"
         assert key[1] == "x"
+
+    def test_multiline_text_splits_lines(self):
+        counter = count_presegmented_text_pos("品牌\t颜色\n材质\t品牌")
+        brand_total = sum(v for (w, _pos), v in counter.items() if w == "品牌")
+        assert brand_total == 2
+        assert all("\n" not in key[0] for key in counter)
+
+
+class TestPublicExports:
+    def test_text_helpers_exported(self):
+        import dict_seg
+
+        for name in ("cut_and_count_text", "cut_and_count_text_pos"):
+            assert name in dict_seg.__all__
+            assert callable(getattr(dict_seg, name))
 
 
 # ── pipeline.py: utility function tests ───────────────────────────
@@ -544,6 +563,27 @@ class TestEndToEnd:
         result = open(out, encoding="utf-8").read()
         assert "existing" not in result
 
+    def test_custom_output_excluded_on_rerun(self, tmp_path):
+        from dict_seg.pipeline import run_pipeline
+
+        d = tmp_path / "corpus"
+        d.mkdir()
+        (d / "a.txt").write_text("北京 大学 北京 大学 北京 大学\n",
+                                 encoding="utf-8")
+        out = d / "custom_out.txt"
+
+        def counts():
+            return {w: int(f) for w, f in
+                    (line.split("\t") for line in
+                     out.read_text(encoding="utf-8").strip().split("\n"))}
+
+        run_pipeline(str(d), output_path=str(out), workers=1, min_freq=1,
+                     force=True)
+        first = counts()
+        run_pipeline(str(d), output_path=str(out), workers=1, min_freq=1,
+                     force=True)
+        assert counts() == first
+
     def test_custom_temp_dir(self, tmp_path):
         from dict_seg.pipeline import run_pipeline
 
@@ -774,6 +814,22 @@ class TestMergeWordfreq:
         p.write_text("品牌\t5\n", encoding="utf-8")
         with pytest.raises(NotADirectoryError):
             merge_wordfreq_files(str(p))
+
+    def test_merge_rerun_excludes_custom_output(self, tmp_path):
+        from dict_seg.pipeline import merge_wordfreq_files
+
+        d = tmp_path / "freqs"
+        d.mkdir()
+        (d / "a_wordfreq.txt").write_text("品牌\t5\n颜色\t3\n",
+                                          encoding="utf-8")
+        out = d / "custom_wordfreq.txt"
+        merge_wordfreq_files(str(d), output_path=str(out), min_freq=1,
+                             force=True)
+        merge_wordfreq_files(str(d), output_path=str(out), min_freq=1,
+                             force=True)
+        rows = dict(line.split("\t") for line in
+                    out.read_text(encoding="utf-8").strip().split("\n"))
+        assert rows == {"品牌": "5", "颜色": "3"}
 
 
 class TestStripHtmlPosIntegration:

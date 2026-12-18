@@ -1,6 +1,6 @@
 # dict-seg 对外契约（CONTRACTS）
 
-> 文档ID：`dict-seg-API-001`｜状态：生效 v1.3｜归属：主会话｜生效：`2026-12-01`（v1.3 修订 2026-12-14）
+> 文档ID：`dict-seg-API-001`｜状态：生效 v1.4｜归属：主会话｜生效：`2026-12-01`（v1.4 修订 2026-12-18）
 > 关联：[README.md](./README.md)（用法）、[HANDOVER.md](./HANDOVER.md)（状态/坑）、治理规范 `../yiAgent/docs/11-上下游接口.md`
 > 本文件是跨仓契约唯一书写处；代码与本文冲突时先停下对齐。B-lite 一页指针：细节以代码与 `tests/` 为准。
 
@@ -82,7 +82,7 @@
 | worker 超时 | 默认 600s/batch，`--worker-timeout` 可调；超时中止任务，不自动重试 |
 | sort 超时 | 无超时（外部 `sort`/`gsort` 进程）；Ctrl-C 时终止已登记 sort |
 | 重试 | 无自动重试；失败需人工重跑 |
-| 幂等性 | 同一输入重跑可重建同一词频集合（同频次行序不承诺）；`--force` 覆盖输出 |
+| 幂等性 | 同一输入重跑可重建同一词频集合（同频次行序不承诺）；目录输入时本次 `-o` 输出文件自身自动排除、不计入输入；`--force` 覆盖输出 |
 
 平台约束：macOS 下 `run_pipeline()` 使用 `spawn`；Python 脚本调用须置于 `if __name__ == "__main__":` 下，否则 multiprocessing 抛 `RuntimeError`（`merge_wordfreq_files()` 不启进程池，不受影响）。
 
@@ -104,6 +104,7 @@ dict-seg /tmp/dict_seg_demo.txt --pre-seg --min-freq 1 --force
 
 | 版本 | 日期 | 变更 | 类型 |
 |---|---|---|---|
+| v1.4 | 2026-12-18 | 目录输入自动排除本次 `-o` 输出文件自身（分词/merge 重跑不再自吞）；预分词 text API 按行切分；`cut_and_count_text(_pos)` 包根导出（review-1218 A-01/A-02/A-03） | 行为修复/API 补充 |
 | v1.3 | 2026-12-14 | UTF-8 BOM 输入自动剥离（含 merge 输入）；merge 输入非目录改为清晰报错；补 Python API 平台约束（review-1214 A-01/A-02/A-03） | 行为修复/文档修订 |
 | v1.2 | 2026-12-14 | 纯 Big5 回退修复；最终排序失败统一 `RuntimeError`（review-1213 收尾 A-06/A-08） | 行为修复 |
 | v1.1 | 2026-12-13 | 编码行补 Big5 已知限制（review-1213 自审 A-03） | 文档修订 |

@@ -45,7 +45,7 @@ POS 标签使用 jieba 的 ictclas 兼容标记集（n=名词, v=动词, r=代�
 
 自动生成的输出文件名带日期：分词为 `{stem}_{YYYYMMDD}_wordfreq.txt`（POS 模式 `{stem}_{YYYYMMDD}_pos_wordfreq.txt`），合并为 `merged_{YYYYMMDD}_wordfreq.txt`。
 
-文件夹分词时自动排除文件名含 `wordfreq` 的文件（含默认命名的 `merged_*_wordfreq.txt`），避免循环处理。注意：分词排除只认 `wordfreq` 字样；dict-seg-merge 只收集文件名含 `wordfreq` 且不含 `merged` 的文件（默认合并输出 `merged_*` 不参与再合并）；自定义 `-o` 输出名若不含 `wordfreq`，重跑目录前请自行移出。
+文件夹分词时自动排除文件名含 `wordfreq` 的文件（含默认命名的 `merged_*_wordfreq.txt`），并排除本次 `-o` 指定的输出文件自身，避免循环处理。注意：分词排除只认 `wordfreq` 字样；dict-seg-merge 只收集文件名含 `wordfreq` 且不含 `merged` 的文件（默认合并输出 `merged_*` 不参与再合并），同样排除本次 `-o` 输出文件自身；自定义 `-o` 位于输入目录时重跑不会把上次输出计入。
 
 ## CLI 参数
 
@@ -105,11 +105,11 @@ dict_seg/
 ├── CONTRACTS.md      # 对外契约（TSV 输出/不变量/失败模式/超时）
 ├── CHANGELOG.md      # 版本历史
 ├── HANDOVER.md       # 代际会话交接（状态/待办/决策与坑/验证/下一步）
-├── audit/            # 审计回执：r01（W1）、review-1213、review-1214（自审）
+├── audit/            # 审计回执：r01（W1）、review-1213、review-1214、review-1218（自审）
 ├── scripts/
 │   └── check.sh      # 本地门禁（pytest 全量）
 ├── dict_seg/
-│   ├── __init__.py     # API: run_pipeline, merge_wordfreq_files, count_presegmented, count_presegmented_pos 等
+│   ├── __init__.py     # API: run_pipeline, merge_wordfreq_files, cut_and_count*, count_presegmented* 等
 │   ├── __main__.py     # CLI: dict-seg + dict-seg-merge (click)
 │   ├── config.py       # 配置常量 + cgroup-aware cpu_count
 │   ├── segment.py      # jieba 分词 + 预分词计数 + 词性标注 + 垃圾过滤
@@ -122,6 +122,7 @@ dict_seg/
 ```python
 from dict_seg import run_pipeline, merge_wordfreq_files
 from dict_seg import cut_and_count, cut_and_count_pos
+from dict_seg import cut_and_count_text, cut_and_count_text_pos
 from dict_seg import count_presegmented, count_presegmented_pos
 
 # 分词
@@ -140,6 +141,8 @@ merge_wordfreq_files("/path/to/wordfreq_dir/", temp_dir="/data/tmp")
 # Worker 函数
 counter = cut_and_count(["我来到北京清华大学"])
 counter = cut_and_count_pos(["我来到北京清华大学"])
+counter = cut_and_count_text("我来到北京清华大学")                # 单个字符串
+counter = cut_and_count_text_pos("我来到北京清华大学")            # 单个字符串 + POS
 counter = count_presegmented(["品牌\t颜色\t材质"])                  # tab 分隔 token 计数
 counter = count_presegmented_pos(["品牌\t颜色\t材质"])              # 词典查找词性
 ```
@@ -178,7 +181,7 @@ counter = count_presegmented_pos(["品牌\t颜色\t材质"])              # 词�
 bash scripts/check.sh     # 本地门禁：pytest 全量；退出码 0 即通过
 ```
 
-期望：退出码 0，末行形如 `<N> passed in <T>s`（快照 2026-12-14 实测通过；用例数随代码变化，以命令实际输出为准）。
+期望：退出码 0，末行形如 `<N> passed in <T>s`（快照 2026-12-18 实测通过；用例数随代码变化，以命令实际输出为准）。
 
 该命令同时作为 TST-05 冒烟/锚点自检：正常 <60 秒、无网络/付费依赖、只写系统临时目录，不改仓库内数据。覆盖 segment.py、pipeline.py、merge、CLI、预分词、编码回退、超长行处理、多 batch 背压与集成测试。
 

@@ -2,6 +2,14 @@
 
 dict-seg 版本历史。版本号唯一源：`pyproject.toml`；`dict_seg/__init__.py::__version__` 为发版时同步的副本（测试断言引用副本防漂移）。
 
+## 未发布（review-1218 自审，2026-12-18）
+
+- 目录输入重跑防自吞（A-01）：`run_pipeline` 与 `merge_wordfreq_files` 收集输入时按 realpath 排除本次 `-o` 输出文件自身；自定义输出位于输入目录时不再把上次输出当输入导致词频翻倍（新增 2 个回归）
+- 预分词 text API（A-02）：`count_presegmented_text` / `count_presegmented_text_pos` 按行切分，多行文本中换行不再并入 token；与行式 API 行为一致（新增 2 个回归）
+- 包根导出（A-03）：`cut_and_count_text` / `cut_and_count_text_pos` 加入 `dict_seg.__init__` 与 `__all__`，README Python API 补示例（新增 1 个导出回归）
+- 最终 drain 超时异常路径补 `pbar.close()`，对齐 CONTRACTS §6「关闭进度条」（A-05）
+- README/CONTRACTS/AGENTS/HANDOVER 轮次与快照对齐（A-04）；回执：[audit/review-1218/AUDIT-RECEIPT.md](./audit/review-1218/AUDIT-RECEIPT.md)（自审，不替代 L2）
+
 ## 未发布（review-1214 自审，2026-12-14）
 
 - 修复 UTF-8 BOM 输入（A-01）：编码检测返回 `utf-8-sig` 并在读取时剥离 BOM；`merge_wordfreq_files` 跳过输入 BOM，避免输出带 BOM、首词重复（新增 2 个回归）
